@@ -1,0 +1,7 @@
+- id: secret-scanner
+  name: secret-scanner
+  description: Scan staged files for leaked secrets, credentials, and high-entropy tokens
+  entry: secret-scanner --pre-commit
+  language: python
+  types: [text]
+  stages: [pre-commit]

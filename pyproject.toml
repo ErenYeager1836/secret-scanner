@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "secret-scanner"
+version = "0.1.0"
+description = "Fast, lightweight secret scanner for local directories and git history with Shannon entropy analysis."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+    { name = "ErenYeager1836", email = "erenyeager1836@users.noreply.github.com" }
+]
+dependencies = [
+    "pyyaml>=6.0",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Security",
+    "Topic :: Software Development :: Quality Assurance",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "flake8>=7.0.0",
+    "bandit>=1.7.0",
+]
+
+[project.scripts]
+secret-scanner = "secret_scanner.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/ErenYeager1836/secret-scanner"
+Repository = "https://github.com/ErenYeager1836/secret-scanner.git"
+Issues = "https://github.com/ErenYeager1836/secret-scanner/issues"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["secret_scanner*"]
+
+[tool.setuptools.package-data]
+secret_scanner = ["rules/*.json", "rules/*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v"
