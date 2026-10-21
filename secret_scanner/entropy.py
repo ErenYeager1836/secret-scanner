@@ -1,0 +1,115 @@
+"""
+Shannon entropy calculation, candidate token extraction, and secret masking utilities.
+"""
+
+from __future__ import annotations
+
+import collections
+import math
+import re
+from typing import List, Tuple
+
+
+def shannon_entropy(data: str) -> float:
+    """
+    Calculates the Shannon entropy of a string:
+    H(X) = - sum(P(x) * log2(P(x)))
+
+    High entropy indicates high randomness (e.g., cryptographic keys, hashes,
+    base64/hex secrets). Low entropy indicates structured natural language or
+    repetitive patterns.
+    """
+    if not data:
+        return 0.0
+
+    length = len(data)
+    frequencies = collections.Counter(data)
+    entropy = 0.0
+
+    for count in frequencies.values():
+        probability = count / length
+        entropy -= probability * math.log2(probability)
+
+    return entropy
+
+
+def mask_secret(secret: str) -> str:
+    """
+    Safely masks a secret string so it can be rendered in logs, console, or JSON reports.
+    Never outputs unmasked plaintext credentials.
+    """
+    if not secret:
+        return "********"
+
+    n = len(secret)
+    if n <= 8:
+        return "*" * n
+    if n <= 16:
+        # e.g., ab************cd
+        visible_prefix = 2
+        visible_suffix = 2
+        masked_len = n - (visible_prefix + visible_suffix)
+        return secret[:visible_prefix] + ("*" * masked_len) + secret[-visible_suffix:]
+
+    # For longer secrets (>= 17 chars): show first 4 and last 4
+    visible_prefix = 4
+    visible_suffix = 4
+    masked_len = n - (visible_prefix + visible_suffix)
+    return secret[:visible_prefix] + ("*" * masked_len) + secret[-visible_suffix:]
+
+
+def mask_line_content(line: str, secret: str) -> str:
+    """
+    Replaces instances of the plaintext secret in a line with its masked counterpart.
+    Truncates overly long lines to prevent bloated reports.
+    """
+    cleaned = line.lstrip("\ufeff")
+    masked = mask_secret(secret)
+    sanitized = cleaned.replace(secret, masked).strip()
+    if len(sanitized) > 160:
+        sanitized = sanitized[:157] + "..."
+    return sanitized
+
+
+# Candidate token regex: matches contiguous alphanumeric / base64 / hex strings (16+ chars)
+_TOKEN_PATTERN = re.compile(r"[A-Za-z0-9+/=_\-]{16,}")
+
+# Filter regexes for common false positives
+_UUID_PATTERN = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
+
+
+def extract_high_entropy_tokens(
+    text: str,
+    threshold: float = 4.3,
+    min_length: int = 20,
+) -> List[Tuple[str, float]]:
+    """
+    Scans a line of text for candidate tokens that exceed the Shannon entropy threshold.
+    Returns a list of tuples: (token, entropy_score).
+    """
+    findings: List[Tuple[str, float]] = []
+
+    for match in _TOKEN_PATTERN.finditer(text):
+        token = match.group(0)
+        if len(token) < min_length:
+            continue
+
+        # Skip standard UUID strings
+        if _UUID_PATTERN.match(token):
+            continue
+
+        # Skip strings that are entirely a single repeated character
+        if len(set(token)) <= 3:
+            continue
+
+        # Skip pure numerical sequences or date-like stamps
+        if token.isdigit():
+            continue
+
+        score = shannon_entropy(token)
+        if score >= threshold:
+            findings.append((token, score))
+
+    return findings

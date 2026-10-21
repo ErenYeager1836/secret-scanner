@@ -1,0 +1,90 @@
+# Default detection rules for secret-scanner
+- id: aws-access-key-id
+  name: AWS Access Key ID
+  description: Identifies 20-character AWS access key identifiers (AKIA, ABIA, ACCA, ASIA)
+  pattern: "\\b((?:AKIA|ABIA|ACCA|ASIA)[0-9A-Z]{16})\\b"
+  severity: CRITICAL
+  entropy_threshold: null
+  secret_group: 1
+  tags: [aws, cloud, credentials]
+
+- id: aws-secret-access-key
+  name: AWS Secret Access Key
+  description: Identifies 40-character base64-encoded AWS secret keys assigned in code or config
+  pattern: "(?i)(?:aws_secret_access_key|aws_secret_key|secret_access_key)\\s*[:=]\\s*['\"]?([A-Za-z0-9/+=]{40})['\"]?"
+  severity: CRITICAL
+  entropy_threshold: 4.1
+  secret_group: 1
+  tags: [aws, cloud, secret]
+
+- id: github-pat-classic
+  name: GitHub Personal Access Token (Classic)
+  description: Identifies classic GitHub personal access tokens prefixed with ghp_
+  pattern: "\\b(ghp_[a-zA-Z0-9]{36})\\b"
+  severity: CRITICAL
+  entropy_threshold: null
+  secret_group: 1
+  tags: [github, token]
+
+- id: github-pat-fine-grained
+  name: GitHub Fine-Grained Personal Access Token
+  description: Identifies modern fine-grained GitHub personal access tokens prefixed with github_pat_
+  pattern: "\\b(github_pat_[a-zA-Z0-9_]{80,90})\\b"
+  severity: CRITICAL
+  entropy_threshold: null
+  secret_group: 1
+  tags: [github, token]
+
+- id: private-key-header
+  name: Asymmetric Private Key Block
+  description: Identifies PEM-encoded RSA, DSA, EC, OPENSSH, or PGP private key headers
+  pattern: "-----BEGIN (?:RSA|DSA|EC|OPENSSH|PGP) PRIVATE KEY-----"
+  severity: CRITICAL
+  entropy_threshold: null
+  secret_group: 0
+  tags: [crypto, pki, ssh]
+
+- id: slack-bot-token
+  name: Slack Bot User OAuth Token
+  description: Identifies Slack bot authentication tokens prefixed with xoxb-
+  pattern: "\\b(xoxb-[0-9]{10,13}-[0-9]{10,13}-[a-zA-Z0-9]{24})\\b"
+  severity: HIGH
+  entropy_threshold: null
+  secret_group: 1
+  tags: [slack, oauth, chat]
+
+- id: stripe-api-key
+  name: Stripe Secret / Restricted Key
+  description: Identifies Stripe API keys prefixed with sk_live, rk_live, sk_test, or rk_test
+  pattern: "\\b((?:sk|rk)_(?:live|test)_[0-9a-zA-Z]{24,34})\\b"
+  severity: CRITICAL
+  entropy_threshold: null
+  secret_group: 1
+  tags: [stripe, payments]
+
+- id: google-api-key
+  name: Google Cloud / Maps API Key
+  description: Identifies Google Cloud platform API keys starting with AIza
+  pattern: "\\b(AIza[0-9A-Za-z\\-_]{35})\\b"
+  severity: HIGH
+  entropy_threshold: null
+  secret_group: 1
+  tags: [google, gcp]
+
+- id: database-connection-uri
+  name: Database Connection String with Credentials
+  description: Identifies PostgreSQL, MySQL, MongoDB, or Redis URLs with embedded passwords
+  pattern: "(?i)\\b(?:postgres|postgresql|mysql|mongodb|redis):\\/\\/[a-zA-Z0-9_]+:([^@\\s\\/:]+)@[a-zA-Z0-9.-]+"
+  severity: HIGH
+  entropy_threshold: 3.0
+  secret_group: 1
+  tags: [database, uri, password]
+
+- id: generic-password-assignment
+  name: Generic Password or Secret Assignment
+  description: Identifies hardcoded passwords, api_keys, or access_tokens assigned in source code
+  pattern: "(?i)(?:password|passwd|pwd|secret_key|api_secret)\\s*[:=]\\s*['\"]([^'\"\\s]{8,})['\"]"
+  severity: MEDIUM
+  entropy_threshold: 3.2
+  secret_group: 1
+  tags: [generic, password]
