@@ -92,6 +92,31 @@ def test_allowlist_inline_comment_directives():
     assert not allowlist.is_ignored(f3)
 
 
+def test_allowlist_fingerprint():
+    finding = Finding(
+        rule_id="aws-access-key-id",
+        rule_name="AWS Key",
+        severity="CRITICAL",
+        file_path="src/client.py",
+        line_number=1,
+        masked_secret="AKIA****",
+        line_content="AKIA****",
+    )
+    allowlist = Allowlist(fingerprints={finding.fingerprint})
+    assert allowlist.is_ignored(finding)
+
+    other_finding = Finding(
+        rule_id="aws-access-key-id",
+        rule_name="AWS Key",
+        severity="CRITICAL",
+        file_path="src/other.py",
+        line_number=2,
+        masked_secret="AKIA****",
+        line_content="AKIA****",
+    )
+    assert not allowlist.is_ignored(other_finding)
+
+
 def test_load_allowlist_from_secretsignore_file(tmp_path: Path):
     ignore_file = tmp_path / ".secretsignore"
     ignore_file.write_text(
@@ -103,6 +128,12 @@ def test_load_allowlist_from_secretsignore_file(tmp_path: Path):
         # Rule specific
         rule:slack-bot-token:examples/bot.py
 
+        # Secret hash
+        hash:1a5d44a2dca19669d72edf4c4f1c27c4c1ca4b4408fbb17f6ce4ad452d78ddb3
+
+        # Finding fingerprint
+        fingerprint:7750bc52db75218c
+
         # Regex
         regex:.*EXAMPLE.*
         """,
@@ -112,4 +143,6 @@ def test_load_allowlist_from_secretsignore_file(tmp_path: Path):
     assert "tests/*" in allowlist.paths
     assert "docs/**" in allowlist.paths
     assert "slack-bot-token" in allowlist.rule_paths
+    assert "1a5d44a2dca19669d72edf4c4f1c27c4c1ca4b4408fbb17f6ce4ad452d78ddb3" in allowlist.secret_hashes
+    assert "7750bc52db75218c" in allowlist.fingerprints
     assert len(allowlist.regexes) >= 1

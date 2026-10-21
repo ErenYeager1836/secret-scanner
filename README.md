@@ -1,4 +1,4 @@
-# secret-scanner: Fast Credential & Secret Leak Detection CLI
+# secret-scanner: Credential & Secret Leak Detection CLI
 
 [![CI](https://github.com/ErenYeager1836/secret-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/ErenYeager1836/secret-scanner/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -6,7 +6,7 @@
 [![Code style: Flake8](https://img.shields.io/badge/code%20style-flake8%20clean-brightgreen.svg)](https://github.com/PyCQA/flake8)
 [![Security: Bandit](https://img.shields.io/badge/security-bandit%20passed-brightgreen.svg)](https://github.com/PyCQA/bandit)
 
-A fast, auditable CLI tool designed to identify leaked credentials, API tokens, asymmetric private keys, and high-entropy secrets across local filesystems and Git commit histories. Built with **Python 3.10+**, **Shannon entropy heuristics**, customizable **YAML/JSON rule definitions**, and zero-leakage credential masking.
+A lightweight, auditable CLI tool designed to identify leaked credentials, API tokens, asymmetric private keys, and high-entropy secrets across local filesystems and Git commit histories. Built with **Python 3.10+**, **Shannon entropy heuristics**, customizable **YAML/JSON rule definitions**, and zero-leakage credential masking.
 
 > **CRITICAL SECURITY & USAGE NOTICE**:  
 > This security utility is intended strictly for defensive security auditing, repository hygiene, and local pre-commit verification on **repositories and systems you explicitly own or have authorized permission to audit**. All test suites in this project use synthetic dummy keys (e.g., standard documentation keys like `AKIAIOSFODNN7EXAMPLE`). Never commit real credentials to version control.
@@ -67,20 +67,19 @@ A fast, auditable CLI tool designed to identify leaked credentials, API tokens, 
 | **Language & Runtime** | Go (compiled static binary) | Python 3.10+ (pure Python, pip installable) |
 | **Target Scale** | Enterprise CI pipelines & high-throughput monorepos | Local developer workstations, pre-commit hooks, and Python CI/CD environments |
 | **Configuration Format** | TOML configuration file | Standard YAML and JSON files |
-| **Entropy Engine** | Shannon entropy with character group weighting | Mathematical Shannon entropy ($H(X) = -\sum P(x) \log_2 P(x)$) with token filtering |
-| **Dependency Footprint** | Standalone binary | Minimal (`pyyaml` only, zero C extensions) |
+| **Dependency Footprint** | Standalone binary | Minimal dependencies (`pyyaml`) |
 | **Reporting Formats** | SARIF, JSON, CSV, JUnit | Colorized Console and structured JSON |
 
 ### What secret-scanner Does
 - Provides a modular, transparent Python implementation where detection heuristics, regex grouping, and entropy thresholds are easily inspected and customized.
 - Ships with built-in zero-configuration default rules for major cloud providers and developer platforms.
-- Supports flexible allowlisting via `.secretsignore`, rule-specific path globs, SHA-256 secret hashes, and inline `# nosec` annotations.
+- Supports flexible allowlisting via `.secretsignore`, rule-specific path globs, SHA-256 secret hashes, unique finding fingerprints, and inline `# nosec` annotations.
 - Provides standard pre-commit hook integration via `.pre-commit-hooks.yaml`.
 
 ### What secret-scanner Does NOT Do
 - **Does not stream remote git repositories directly over HTTP/SSH**: Requires a local folder or cloned git repository on the host filesystem.
 - **Does not generate SARIF (Static Analysis Results Interchange Format) reports**: Focuses on direct human-readable terminal output and standard JSON documents.
-- **Does not run parallel multi-core commit graph traversal**: Uses sequential diff parsing via the local `git` binary, which is optimal for repositories up to several thousand commits, but not specialized for massive Linux-kernel-scale repositories.
+- **Does not run parallel multi-core commit graph traversal**: Uses sequential diff parsing via the local `git` binary, rather than a multi-threaded commit graph worker pool.
 - **Does not automate key revocation or cloud rotation**: Identifies leaks and attributes commits; key revocation and secret rotation must be executed via cloud vendor management consoles or APIs.
 
 ---
@@ -278,12 +277,19 @@ docs/*
 # Ignore specific rule on a specific file
 rule:generic-password-assignment:src/mock_auth.py
 
-# Ignore known mock key by SHA-256 hash (never commit the plaintext)
-hash:7750bc52db75218c32ef08...
+# Ignore known mock key by SHA-256 hash of the secret string (never commit the plaintext)
+hash:1a5d44a2dca19669d72edf4c4f1c27c4c1ca4b4408fbb17f6ce4ad452d78ddb3
 
-# Ignore via regex
+# Ignore a specific finding instance by its 16-hex fingerprint (SHA-256 of rule:file:line:commit)
+fingerprint:7750bc52db75218c
+
+# Ignore via regex pattern
 regex:.*EXAMPLE.*
 ```
+
+> **Hash vs. Fingerprint**:
+> - `hash:<sha256>` matches the SHA-256 digest of the **raw secret token** itself (`hashlib.sha256(secret.encode()).hexdigest()`). This allows safely allowlisting a shared mock token across all files without committing the plaintext token.
+> - `fingerprint:<hex>` matches the **finding's unique location fingerprint** (`sha256(rule:file:line:commit)[:16]`), suppressing only that exact code location.
 
 Inline comment suppression is also supported directly in source code:
 ```python
@@ -296,7 +302,7 @@ DUMMY_TOKEN = "ghp_fake12345"        # secret-scanner:ignore
 ## Real Demo Output
 
 ### Demo 1: Git History Audit on Deleted Files (Planted Repo)
-In this verification run, an AWS credential was committed in commit `250d88a5` and subsequently deleted from the filesystem in commit `4121c7e`. Running `secret-scanner . --git` uncovers the historical leak with commit attribution:
+In this verification run on a planted repository, an AWS access key was committed to `aws_creds.py` in commit `26902150` and deleted from the working tree in commit `9897f3e`. Running `secret-scanner . --git` uncovers the historical leak across the git diff log, attributing commit author and timestamp, and deduplicating overlapping rule matches to keep the highest-severity finding (`CRITICAL`):
 
 ```text
 --- secret-scanner audit report ---
@@ -304,28 +310,21 @@ In this verification run, an AWS credential was committed in commit `250d88a5` a
 Target:    .
 Mode:      git-history
 Commits:   3
-Duration:  5.64s
+Duration:  0.10s
 
-[ALERT] 2 potential secret(s) detected!
+[ALERT] 1 potential secret(s) detected!
 
 #1 [CRITICAL] AWS Access Key ID (aws-access-key-id)
   Location: aws_creds.py:1
-  Commit:   250d88a5 by DemoDev <demodev@example.com> on Wed Oct 21 15:50:37 2026 +0530
+  Commit:   26902150 by DemoDev <demodev@example.com> on Wed Oct 21 16:30:00 2026 +0530
   Entropy:  3.68
   Masked:   AK****************LE
-  Snippet:  AWS_SECRET_KEY = 'AK****************LE'
-
-#2 [MEDIUM] Generic Password or Secret Assignment (generic-password-assignment)
-  Location: aws_creds.py:1
-  Commit:   250d88a5 by DemoDev <demodev@example.com> on Wed Oct 21 15:50:37 2026 +0530
-  Entropy:  3.68
-  Masked:   AK****************LE
-  Snippet:  AWS_SECRET_KEY = 'AK****************LE'
+  Snippet:  AWS_ACCESS_KEY_ID = 'AK****************LE'
 
 Summary Breakdown:
   Critical: 1
   High:     0
-  Medium:   1
+  Medium:   0
   Low:      0
 
 Action required: Revoke leaked credentials and scrub repository history.
@@ -435,7 +434,7 @@ repos:
 
 ## Running Tests & Code Quality
 
-The test suite contains **46 automated tests** covering entropy math, rule compilation, pattern matching, allowlist filtering, filesystem scanning, git history diff parsing, pre-commit staging, and CLI exit codes. All test credentials are dynamically assembled synthetic dummies.
+The test suite contains **48 automated tests** covering entropy math, rule compilation, pattern matching, finding deduplication, allowlist filtering, filesystem scanning, git history diff parsing, pre-commit staging, and CLI exit codes. All test credentials are dynamically assembled synthetic dummies.
 
 ### 1. Run Unit & Integration Tests
 ```bash

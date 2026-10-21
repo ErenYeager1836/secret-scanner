@@ -22,7 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="secret-scanner",
         description=(
-            "Fast, auditable secret scanner for local directories and git history "
+            "Lightweight, auditable secret scanner for local directories and git history "
             "with Shannon entropy analysis."
         ),
     )

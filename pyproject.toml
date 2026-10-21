@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "secret-scanner"
 version = "0.1.0"
-description = "Fast, lightweight secret scanner for local directories and git history with Shannon entropy analysis."
+description = "Lightweight secret scanner for local directories and git history with Shannon entropy analysis."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

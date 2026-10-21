@@ -21,12 +21,24 @@ def test_matcher_detects_aws_access_key(default_engine: RuleEngine):
     line = f"AWS_ACCESS_KEY_ID = '{FAKE_AWS_KEY}'"
     findings = matcher.scan_line(line=line, line_number=1, file_path="config.py")
 
-    assert len(findings) >= 1
+    assert len(findings) == 1
     aws_findings = [f for f in findings if f.rule_id == "aws-access-key-id"]
     assert len(aws_findings) == 1
     assert aws_findings[0].severity == "CRITICAL"
     assert "AK" in aws_findings[0].masked_secret
     assert "OSFODNN7EXA" not in aws_findings[0].masked_secret
+
+
+def test_matcher_deduplicates_overlapping_rules_keeps_higher_severity(default_engine: RuleEngine):
+    matcher = ContentMatcher(rule_engine=default_engine)
+    # This line matches both aws-access-key-id (CRITICAL) and generic-password-assignment (MEDIUM)
+    line = f"AWS_SECRET_KEY = '{FAKE_AWS_KEY}'"
+    findings = matcher.scan_line(line=line, line_number=1, file_path="settings.py")
+
+    assert len(findings) == 1
+    assert findings[0].rule_id == "aws-access-key-id"
+    assert findings[0].severity == "CRITICAL"
+    assert findings[0].masked_secret.startswith("AK")
 
 
 def test_matcher_detects_github_classic_pat(default_engine: RuleEngine):
