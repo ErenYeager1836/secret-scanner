@@ -197,7 +197,7 @@ pip install -e ".[dev]"
 Verify installation:
 ```bash
 secret-scanner --version
-# Output: secret-scanner 0.1.0
+# Output: secret-scanner 0.1.1
 ```
 
 ---
@@ -225,6 +225,9 @@ secret-scanner . --git
 # Limit scan to the 50 most recent commits
 secret-scanner . --git --max-commits 50
 ```
+
+> **Performance Benchmark**:  
+> In local benchmarking on real repositories, a full git history audit took **0.10s** on a 3-commit test repository and **0.46s–1.04s** on a 56-commit repository (`reconflow`).
 
 ### 3. Pre-Commit Hook Mode
 Inspects staged changes in the git index (`git diff --cached`) before they are committed:
@@ -288,7 +291,7 @@ regex:.*EXAMPLE.*
 ```
 
 > **Hash vs. Fingerprint**:
-> - `hash:<sha256>` matches the SHA-256 digest of the **raw secret token** itself (`hashlib.sha256(secret.encode()).hexdigest()`). This allows safely allowlisting a shared mock token across all files without committing the plaintext token.
+> - `hash:<sha256>` matches the SHA-256 digest of the **raw secret token** itself (`hashlib.sha256(secret.encode()).hexdigest()`). This allows safely allowlisting a shared mock token across all files without committing the plaintext token. Unsalted hashes of low-entropy secrets can be brute-forced, so `hash:` is for dummy or high-entropy keys only.
 > - `fingerprint:<hex>` matches the **finding's unique location fingerprint** (`sha256(rule:file:line:commit)[:16]`), suppressing only that exact code location.
 
 Inline comment suppression is also supported directly in source code:
@@ -302,7 +305,7 @@ DUMMY_TOKEN = "ghp_fake12345"        # secret-scanner:ignore
 ## Real Demo Output
 
 ### Demo 1: Git History Audit on Deleted Files (Planted Repo)
-In this verification run on a planted repository, an AWS access key was committed to `aws_creds.py` in commit `26902150` and deleted from the working tree in commit `9897f3e`. Running `secret-scanner . --git` uncovers the historical leak across the git diff log, attributing commit author and timestamp, and deduplicating overlapping rule matches to keep the highest-severity finding (`CRITICAL`):
+In this verification run on a planted repository, an AWS access key was committed to `aws_creds.py` in commit `26902150` and deleted from the working tree in commit `9897f3e`. Running `secret-scanner . --git` uncovers the historical leak across the git diff log in **0.10s** (tested against real repositories including `reconflow` across 56 commits in **0.46s–1.04s**), attributing commit author and timestamp, and deduplicating overlapping rule matches to keep the highest-severity finding (`CRITICAL`):
 
 ```text
 --- secret-scanner audit report ---
@@ -370,7 +373,7 @@ Running with `--format json`:
 ```json
 {
   "scanner": "secret-scanner",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "target": "demo_sample",
   "scan_mode": "directory",
   "files_scanned": 2,
@@ -425,7 +428,7 @@ Add `secret-scanner` to your project's `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/ErenYeager1836/secret-scanner
-    rev: v0.1.0
+    rev: v0.1.1
     hooks:
       - id: secret-scanner
 ```

@@ -76,7 +76,7 @@ class Finding:
 class ScanSummary:
     """Summary of a scan operation over a directory or git history."""
     scanner: str = "secret-scanner"
-    version: str = "0.1.0"
+    version: str = "0.1.1"
     target: str = "."
     scan_mode: str = "directory"
     files_scanned: int = 0
