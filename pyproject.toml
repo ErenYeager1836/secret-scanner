@@ -54,4 +54,5 @@ secret_scanner = ["rules/*.json", "rules/*.yaml"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
+pythonpath = ["."]
 addopts = "-v"

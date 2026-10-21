@@ -31,16 +31,41 @@ IGNORED_DIR_NAMES: Set[str] = {
     ".eggs",
 }
 
-# Default ignored file extensions (binary / media / archives)
+# Default ignored file extensions (binary / media / archives / web bundles)
 IGNORED_EXTENSIONS: Set[str] = {
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".svg",
     ".pdf", ".zip", ".tar", ".gz", ".7z", ".rar",
     ".pyc", ".pyo", ".pyd", ".so", ".dll", ".dylib", ".exe",
     ".woff", ".woff2", ".ttf", ".eot",
     ".db", ".sqlite", ".sqlite3",
+    ".map",
+}
+
+# Noisy dependency lockfiles containing high-entropy SHA/integrity hashes
+IGNORED_FILE_NAMES: Set[str] = {
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "poetry.lock",
+    "cargo.lock",
+    "composer.lock",
+    "gemfile.lock",
 }
 
 MAX_FILE_SIZE_BYTES = 2 * 1024 * 1024  # 2 MB
+
+
+def should_skip_file(file_path: Path | str) -> bool:
+    """Evaluates if a file should be skipped due to extension, lockfile, or minification."""
+    p = Path(file_path)
+    name_lower = p.name.lower()
+    if name_lower in IGNORED_FILE_NAMES:
+        return True
+    if name_lower.endswith(".min.js") or name_lower.endswith(".min.css") or name_lower.endswith(".bundle.js"):
+        return True
+    if p.suffix.lower() in IGNORED_EXTENSIONS:
+        return True
+    return False
 
 
 def is_binary_file(file_path: Path) -> bool:
@@ -90,8 +115,8 @@ class DirectoryScanner:
                 p = Path(root) / file_name
                 rel_path = p.relative_to(base_dir).as_posix()
 
-                # Filter by extension or allowlist
-                if p.suffix.lower() in IGNORED_EXTENSIONS:
+                # Filter by extension, lockfile, or allowlist
+                if should_skip_file(p):
                     continue
                 if self.matcher.allowlist.is_path_ignored(rel_path):
                     continue
@@ -243,8 +268,7 @@ class GitHistoryScanner:
             if line.startswith("+") and not line.startswith("+++"):
                 added_line = line[1:]
                 if current_file:
-                    ext = Path(current_file).suffix.lower()
-                    if ext not in IGNORED_EXTENSIONS and not self.matcher.allowlist.is_path_ignored(current_file):
+                    if not should_skip_file(current_file) and not self.matcher.allowlist.is_path_ignored(current_file):
                         line_findings = self.matcher.scan_line(
                             line=added_line,
                             line_number=current_line_num,
@@ -308,8 +332,7 @@ class PreCommitScanner:
             if line.startswith("+") and not line.startswith("+++"):
                 added_line = line[1:]
                 if current_file:
-                    ext = Path(current_file).suffix.lower()
-                    if ext not in IGNORED_EXTENSIONS and not self.matcher.allowlist.is_path_ignored(current_file):
+                    if not should_skip_file(current_file) and not self.matcher.allowlist.is_path_ignored(current_file):
                         line_findings = self.matcher.scan_line(
                             line=added_line,
                             line_number=current_line_num,

@@ -37,23 +37,25 @@ def mask_secret(secret: str) -> str:
     """
     Safely masks a secret string so it can be rendered in logs, console, or JSON reports.
     Never outputs unmasked plaintext credentials.
+    - Secrets under 12 characters: 100% masked (zero visible characters).
+    - Secrets 12 to 24 characters: 2 prefix + '*' + 2 suffix.
+    - Secrets > 24 characters: 3 prefix + '*' + 3 suffix.
     """
     if not secret:
         return "********"
 
     n = len(secret)
-    if n <= 8:
+    if n < 12:
         return "*" * n
-    if n <= 16:
-        # e.g., ab************cd
+    if n <= 24:
         visible_prefix = 2
         visible_suffix = 2
         masked_len = n - (visible_prefix + visible_suffix)
         return secret[:visible_prefix] + ("*" * masked_len) + secret[-visible_suffix:]
 
-    # For longer secrets (>= 17 chars): show first 4 and last 4
-    visible_prefix = 4
-    visible_suffix = 4
+    # For secrets > 24 characters: show 3 prefix and 3 suffix
+    visible_prefix = 3
+    visible_suffix = 3
     masked_len = n - (visible_prefix + visible_suffix)
     return secret[:visible_prefix] + ("*" * masked_len) + secret[-visible_suffix:]
 
@@ -106,6 +108,20 @@ def extract_high_entropy_tokens(
 
         # Skip pure numerical sequences or date-like stamps
         if token.isdigit():
+            continue
+
+        # Skip tokens that are part of a URL or filesystem path
+        start_idx = match.start()
+        prefix = text[max(0, start_idx - 12):start_idx]
+        if "://" in prefix or prefix.endswith(".") or prefix.endswith("/"):
+            continue
+
+        lower_token = token.lower()
+        if (
+            lower_token.startswith("http")
+            or lower_token.startswith("www.")
+            or "github.com" in lower_token
+        ):
             continue
 
         score = shannon_entropy(token)
