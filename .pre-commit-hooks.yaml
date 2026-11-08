@@ -3,5 +3,6 @@
   description: Scan staged files for leaked secrets, credentials, and high-entropy tokens
   entry: secret-scanner --pre-commit
   language: python
-  types: [text]
+  pass_filenames: false
+  require_serial: true
   stages: [pre-commit]

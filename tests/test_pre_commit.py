@@ -57,3 +57,40 @@ def test_pre_commit_scanner_clean_stage(tmp_path: Path, default_engine: RuleEngi
     summary = scanner.scan(target_path=tmp_path)
 
     assert summary.total_findings == 0
+
+
+def test_pre_commit_hooks_definition_schema():
+    """Verify that .pre-commit-hooks.yaml defines valid hook metadata with pass_filenames: false."""
+    import yaml
+    hooks_file = Path(__file__).parent.parent / ".pre-commit-hooks.yaml"
+    assert hooks_file.exists()
+
+    data = yaml.safe_load(hooks_file.read_text(encoding="utf-8"))
+    assert isinstance(data, list)
+    assert len(data) >= 1
+
+    hook = data[0]
+    assert hook["id"] == "secret-scanner"
+    assert hook["entry"] == "secret-scanner --pre-commit"
+    assert hook["language"] == "python"
+    assert hook["pass_filenames"] is False
+    assert hook["require_serial"] is True
+
+
+def test_pre_commit_config_definition_schema():
+    """Verify that .pre-commit-config.yaml defines valid repositories and hooks."""
+    import yaml
+    config_file = Path(__file__).parent.parent / ".pre-commit-config.yaml"
+    assert config_file.exists()
+
+    data = yaml.safe_load(config_file.read_text(encoding="utf-8"))
+    assert isinstance(data, dict)
+    assert "repos" in data
+    repo_list = data["repos"]
+    assert len(repo_list) >= 1
+
+    local_repo = next((r for r in repo_list if r.get("repo") == "local"), None)
+    assert local_repo is not None
+    local_hook = local_repo["hooks"][0]
+    assert local_hook["id"] == "secret-scanner"
+    assert local_hook["pass_filenames"] is False
