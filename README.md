@@ -442,7 +442,7 @@ repos:
 
 ## Running Tests & Code Quality
 
-The test suite contains **62 automated tests** covering entropy math, rule compilation, pattern matching, finding deduplication, allowlist filtering, filesystem scanning, git history diff parsing, pre-commit staging, and CLI exit codes. All test credentials are dynamically assembled synthetic dummies.
+The test suite contains **63 automated tests** covering entropy math, rule compilation, pattern matching, finding deduplication, allowlist filtering, filesystem scanning, git history diff parsing, pre-commit staging, and CLI exit codes. All test credentials are dynamically assembled synthetic dummies.
 
 ### 1. Run Unit & Integration Tests
 ```bash

@@ -86,10 +86,39 @@ COMMON_FILE_EXTENSIONS = (
     ".md", ".txt", ".html", ".css", ".conf", ".cfg", ".xml", ".toml",
 )
 
-PLACEHOLDER_KEYWORDS = (
-    "example", "placeholder", "fake", "dummy", "changeme", "your_key",
-    "your_token", "sample", "test_key", "test_token", "my_secret",
+EXACT_PLACEHOLDERS = {
+    "example", "placeholder", "fake", "dummy", "changeme",
+    "your_key", "your_token", "sample", "test_key", "test_token", "my_secret",
+}
+
+_PLACEHOLDER_PREFIX_PATTERN = re.compile(
+    r"^(?:your[_-]?(?:api[_-]?)?key(?:[_-]?here)?|placeholder[_-]|dummy[_-]|sample[_-]|fake[_-]|test[_-](?:key|token))",
+    re.IGNORECASE,
 )
+
+
+def is_placeholder_token(token: str) -> bool:
+    """Evaluates whether an extracted token is an explicit placeholder or dummy value.
+
+    Uses anchored prefix, repetition, and exact token matching rather than naive
+    substring checks, ensuring that real high-entropy secrets whose random characters
+    coincidentally contain placeholder fragments (e.g. 'dummy', 'fake') are NOT suppressed.
+    """
+    lower = token.lower()
+
+    # 1. Exact matches to known placeholder tokens
+    if lower in EXACT_PLACEHOLDERS:
+        return True
+
+    # 2. Repeated placeholder phrases (e.g. CHANGEME_CHANGEME_CHANGEME_123)
+    if "changeme_changeme" in lower or "placeholder_placeholder" in lower:
+        return True
+
+    # 3. Explicit placeholder prefix patterns
+    if _PLACEHOLDER_PREFIX_PATTERN.match(lower):
+        return True
+
+    return False
 
 
 def extract_high_entropy_tokens(
@@ -150,8 +179,8 @@ def extract_high_entropy_tokens(
             ):
                 continue
 
-            # Skip common dummy/placeholder tokens
-            if any(kw in lower_token for kw in PLACEHOLDER_KEYWORDS):
+            # Skip explicit dummy/placeholder tokens
+            if is_placeholder_token(token):
                 continue
 
             score = shannon_entropy(token)

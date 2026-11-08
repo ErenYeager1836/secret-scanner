@@ -145,3 +145,33 @@ def test_matcher_respects_inline_comment_suppressions(default_engine: RuleEngine
     for idx, line in enumerate(suppressed_lines, start=1):
         findings = matcher.scan_line(line=line, line_number=idx, file_path="test_auth.py")
         assert len(findings) == 0, f"Expected suppression for: {line}"
+
+
+def test_real_looking_secrets_with_test_dummy_changeme_reported(default_engine: RuleEngine):
+    """Prove that real-looking secrets whose line or token contains words like
+    'test', 'dummy', or 'changeme' are still detected and reported.
+    Placeholder filtering must NOT suppress secrets based on variable names,
+    comments, or coincidental substring matches inside high-entropy tokens.
+    """
+    matcher = ContentMatcher(rule_engine=default_engine, enable_entropy=True)
+
+    test_cases = [
+        # 1. Regex secret with variable name containing "test"
+        (f"test_github_token = '{FAKE_GH_CLASSIC}'", "github-pat-classic"),
+        # 2. Regex secret with variable name containing "dummy"
+        (f"dummy_aws_key = '{FAKE_AWS_KEY}'", "aws-access-key-id"),
+        # 3. Regex secret with comment containing "changeme"
+        (f"stripe_key = '{FAKE_STRIPE_KEY}'  # changeme before production deploy", "stripe-api-key"),
+        # 4. High-entropy secret token containing coincidental "dummy" substring
+        ("RAW_PAYLOAD = 'a8fB3_dummy_K92mQxLpZ1049vB7e'", "high-entropy-secret"),
+        # 5. High-entropy secret token containing coincidental "fake" substring
+        ("TOKEN_BLOB = 'kJ9w_fake_P28mQ10xZbVrT49sL'", "high-entropy-secret"),
+        # 6. High-entropy base64 secret on line with "test" variable name
+        ("test_signature_secret = 'bXktdmVyeS1zZWNyZXQta2V5LTEyMzQ1Njc4OTA='", "high-entropy-secret"),
+    ]
+
+    for line, expected_rule in test_cases:
+        findings = matcher.scan_line(line=line, line_number=1, file_path="app/settings.py")
+        assert len(findings) >= 1, f"Secret was incorrectly dropped for line: {line}"
+        rule_ids = [f.rule_id for f in findings]
+        assert expected_rule in rule_ids, f"Expected rule {expected_rule} in {rule_ids} for line: {line}"

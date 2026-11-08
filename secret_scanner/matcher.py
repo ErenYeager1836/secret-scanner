@@ -9,6 +9,7 @@ from typing import List, Optional, Set
 from secret_scanner.allowlist import Allowlist
 from secret_scanner.entropy import (
     extract_high_entropy_tokens,
+    is_placeholder_token,
     mask_line_content,
     mask_secret,
     shannon_entropy,
@@ -168,11 +169,8 @@ class ContentMatcher:
                 if any(token in s or s in token for s in flagged_raw_secrets):
                     continue
 
-                # Skip common dummy/example/placeholder values
-                if any(x in token.lower() for x in [
-                    "example", "fake", "placeholder", "dummy", "changeme",
-                    "your_key", "your_token", "sample", "test_key", "test_token"
-                ]):
+                # Skip explicit dummy/placeholder values
+                if is_placeholder_token(token):
                     continue
 
                 finding = Finding(
