@@ -168,8 +168,11 @@ class ContentMatcher:
                 if any(token in s or s in token for s in flagged_raw_secrets):
                     continue
 
-                # Skip common dummy/example values
-                if any(x in token.lower() for x in ["example", "fake", "placeholder", "dummy"]):
+                # Skip common dummy/example/placeholder values
+                if any(x in token.lower() for x in [
+                    "example", "fake", "placeholder", "dummy", "changeme",
+                    "your_key", "your_token", "sample", "test_key", "test_token"
+                ]):
                     continue
 
                 finding = Finding(

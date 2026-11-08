@@ -68,3 +68,105 @@ def test_git_history_scanner_detects_leaks_in_commits(tmp_path: Path, default_en
     assert "ScannerTest" in finding.commit_author
     assert "AK" in finding.masked_secret
     assert "OSFODNN7EXA" not in finding.masked_secret
+
+
+def test_git_history_scanner_clean_repo(tmp_path: Path, default_engine: RuleEngine):
+    """Verify that a clean git history produces 0 findings."""
+    init_git_repo(tmp_path)
+    (tmp_path / "app.py").write_text("print('hello world')\n", encoding="utf-8")
+    subprocess.run(["git", "add", "app.py"], cwd=str(tmp_path), check=True, capture_output=True)  # nosec
+    subprocess.run(["git", "commit", "-m", "init"], cwd=str(tmp_path), check=True, capture_output=True)  # nosec
+
+    (tmp_path / "utils.py").write_text("def add(a, b): return a + b\n", encoding="utf-8")
+    subprocess.run(["git", "add", "utils.py"], cwd=str(tmp_path), check=True, capture_output=True)  # nosec
+    subprocess.run(["git", "commit", "-m", "add utils"], cwd=str(tmp_path), check=True, capture_output=True)  # nosec
+
+    matcher = ContentMatcher(rule_engine=default_engine)
+    scanner = GitHistoryScanner(matcher=matcher)
+    summary = scanner.scan(target_path=tmp_path)
+
+    assert summary.total_findings == 0
+    assert summary.commits_scanned == 2
+
+
+def test_git_history_scanner_max_commits_bounding(tmp_path: Path, default_engine: RuleEngine):
+    """Verify that --max-commits limits historical traversal depth."""
+    init_git_repo(tmp_path)
+
+    # Commit 1: Clean
+    (tmp_path / "file.py").write_text("v = 1\n", encoding="utf-8")
+    subprocess.run(["git", "add", "file.py"], cwd=str(tmp_path), check=True, capture_output=True)  # nosec
+    subprocess.run(["git", "commit", "-m", "commit 1"], cwd=str(tmp_path), check=True, capture_output=True)  # nosec
+
+    # Commit 2: Leaked secret
+    (tmp_path / "file.py").write_text(f"AWS_KEY = '{FAKE_AWS_KEY}'\n", encoding="utf-8")
+    subprocess.run(["git", "add", "file.py"], cwd=str(tmp_path), check=True, capture_output=True)  # nosec
+    subprocess.run(
+        ["git", "commit", "-m", "commit 2 with leak"],
+        cwd=str(tmp_path), check=True, capture_output=True,
+    )  # nosec
+
+    # Commit 3: Clean edit overwriting file
+    (tmp_path / "file.py").write_text("v = 3\n", encoding="utf-8")
+    subprocess.run(["git", "add", "file.py"], cwd=str(tmp_path), check=True, capture_output=True)  # nosec
+    subprocess.run(
+        ["git", "commit", "-m", "commit 3 clean"],
+        cwd=str(tmp_path), check=True, capture_output=True,
+    )  # nosec
+
+    # Commit 4: Another clean edit
+    (tmp_path / "file.py").write_text("v = 4\n", encoding="utf-8")
+    subprocess.run(["git", "add", "file.py"], cwd=str(tmp_path), check=True, capture_output=True)  # nosec
+    subprocess.run(
+        ["git", "commit", "-m", "commit 4 clean"],
+        cwd=str(tmp_path), check=True, capture_output=True,
+    )  # nosec
+
+    matcher = ContentMatcher(rule_engine=default_engine)
+    scanner = GitHistoryScanner(matcher=matcher)
+
+    # Scan only latest 1 commit (commit 4): leak in commit 2 should not be reached
+    summary_limited = scanner.scan(target_path=tmp_path, max_commits=1)
+    assert summary_limited.commits_scanned == 1
+    assert summary_limited.total_findings == 0
+
+    # Scan 3 commits (reaches commit 2): leak must be flagged
+    summary_depth = scanner.scan(target_path=tmp_path, max_commits=3)
+    assert summary_depth.commits_scanned >= 3
+    assert summary_depth.total_findings == 1
+
+
+def test_git_history_scanner_non_git_directory_raises_error(tmp_path: Path, default_engine: RuleEngine):
+    """Verify scanning a non-git directory raises a descriptive ValueError."""
+    import pytest
+    matcher = ContentMatcher(rule_engine=default_engine)
+    scanner = GitHistoryScanner(matcher=matcher)
+
+    with pytest.raises(ValueError, match="not a git repository"):
+        scanner.scan(target_path=tmp_path)
+
+
+def test_git_history_scanner_respects_allowlist(tmp_path: Path, default_engine: RuleEngine):
+    """Verify that allowlist rules suppress findings during git commit history scanning."""
+    from secret_scanner.allowlist import Allowlist
+
+    init_git_repo(tmp_path)
+    (tmp_path / "fixtures").mkdir()
+    fixture_file = tmp_path / "fixtures" / "mock_creds.py"
+    fixture_file.write_text(f"AWS_KEY = '{FAKE_AWS_KEY}'\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "add", "fixtures/mock_creds.py"],
+        cwd=str(tmp_path), check=True, capture_output=True,
+    )  # nosec
+    subprocess.run(
+        ["git", "commit", "-m", "add mock fixtures"],
+        cwd=str(tmp_path), check=True, capture_output=True,
+    )  # nosec
+
+    # Configure allowlist to ignore fixtures/**
+    allowlist = Allowlist(paths=["fixtures/**"])
+    matcher = ContentMatcher(rule_engine=default_engine, allowlist=allowlist)
+    scanner = GitHistoryScanner(matcher=matcher)
+
+    summary = scanner.scan(target_path=tmp_path)
+    assert summary.total_findings == 0

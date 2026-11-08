@@ -109,7 +109,7 @@ class DirectoryScanner:
         # Directory traversal
         for root, dirs, files in os.walk(base_dir):
             # Prune ignored directory subtrees in-place
-            dirs[:] = [d for d in dirs if d not in IGNORED_DIR_NAMES]
+            dirs[:] = [d for d in dirs if d not in IGNORED_DIR_NAMES and not d.endswith(".egg-info")]
 
             for file_name in files:
                 p = Path(root) / file_name

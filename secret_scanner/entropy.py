@@ -81,6 +81,16 @@ _UUID_PATTERN = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 )
 
+COMMON_FILE_EXTENSIONS = (
+    ".sh", ".py", ".js", ".ts", ".jsx", ".tsx", ".json", ".yaml", ".yml",
+    ".md", ".txt", ".html", ".css", ".conf", ".cfg", ".xml", ".toml",
+)
+
+PLACEHOLDER_KEYWORDS = (
+    "example", "placeholder", "fake", "dummy", "changeme", "your_key",
+    "your_token", "sample", "test_key", "test_token", "my_secret",
+)
+
 
 def extract_high_entropy_tokens(
     text: str,
@@ -94,38 +104,58 @@ def extract_high_entropy_tokens(
     findings: List[Tuple[str, float]] = []
 
     for match in _TOKEN_PATTERN.finditer(text):
-        token = match.group(0)
-        if len(token) < min_length:
-            continue
+        raw_match = match.group(0)
 
-        # Skip standard UUID strings
-        if _UUID_PATTERN.match(token):
-            continue
+        # Handle mid-token assignment operators (e.g. key=VALUE) by evaluating sub-segments
+        candidate_tokens: List[str] = []
+        if raw_match.rstrip("=").find("=") != -1:
+            candidate_tokens.extend([part for part in raw_match.split("=") if len(part) >= min_length])
+        else:
+            if len(raw_match) >= min_length:
+                candidate_tokens.append(raw_match)
 
-        # Skip strings that are entirely a single repeated character
-        if len(set(token)) <= 3:
-            continue
-
-        # Skip pure numerical sequences or date-like stamps
-        if token.isdigit():
-            continue
-
-        # Skip tokens that are part of a URL or filesystem path
         start_idx = match.start()
         prefix = text[max(0, start_idx - 12):start_idx]
-        if "://" in prefix or prefix.endswith(".") or prefix.endswith("/"):
-            continue
 
-        lower_token = token.lower()
-        if (
-            lower_token.startswith("http")
-            or lower_token.startswith("www.")
-            or "github.com" in lower_token
-        ):
-            continue
+        for token in candidate_tokens:
+            # Skip standard UUID strings
+            if _UUID_PATTERN.match(token):
+                continue
 
-        score = shannon_entropy(token)
-        if score >= threshold:
-            findings.append((token, score))
+            # Skip strings that are entirely a single repeated character or low diversity
+            if len(set(token)) <= 3:
+                continue
+
+            # Skip pure numerical sequences or date-like stamps
+            if token.isdigit():
+                continue
+
+            # Skip tokens that are part of a URL, shell variable, or filesystem path
+            if "://" in prefix or prefix.endswith(".") or prefix.endswith("/") or prefix.endswith("$"):
+                continue
+
+            lower_token = token.lower()
+            if (
+                lower_token.startswith("http")
+                or lower_token.startswith("www.")
+                or "github.com" in lower_token
+            ):
+                continue
+
+            # Skip filesystem paths with directory separators and code file extensions
+            if "/" in token and (
+                any(lower_token.endswith(ext) for ext in COMMON_FILE_EXTENSIONS)
+                or "/." in token
+                or "../" in token
+            ):
+                continue
+
+            # Skip common dummy/placeholder tokens
+            if any(kw in lower_token for kw in PLACEHOLDER_KEYWORDS):
+                continue
+
+            score = shannon_entropy(token)
+            if score >= threshold:
+                findings.append((token, score))
 
     return findings

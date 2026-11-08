@@ -118,3 +118,30 @@ def test_matcher_clean_code_no_false_positives(default_engine: RuleEngine):
     for idx, line in enumerate(clean_lines, start=1):
         findings = matcher.scan_line(line=line, line_number=idx, file_path="controller.py")
         assert len(findings) == 0
+
+
+def test_matcher_ignores_placeholders_and_dummy_tokens(default_engine: RuleEngine):
+    """Verify that common placeholder tokens are not flagged by entropy heuristics."""
+    matcher = ContentMatcher(rule_engine=default_engine)
+    placeholder_lines = [
+        'API_KEY = "YOUR_API_KEY_HERE_PLACEHOLDER_KEY"',
+        'AUTH_TOKEN = "placeholder_access_token_value_xyz"',
+        'AWS_SECRET = "CHANGEME_CHANGEME_CHANGEME_123"',
+        'SAMPLE_KEY = "dummy_token_for_local_testing_only"',
+    ]
+    for idx, line in enumerate(placeholder_lines, start=1):
+        findings = matcher.scan_line(line=line, line_number=idx, file_path="config.py")
+        assert len(findings) == 0, f"Expected 0 findings for: {line}"
+
+
+def test_matcher_respects_inline_comment_suppressions(default_engine: RuleEngine):
+    """Verify inline comments (# nosec, # secret-scanner:ignore) suppress findings."""
+    matcher = ContentMatcher(rule_engine=default_engine)
+    suppressed_lines = [
+        f"AWS_KEY = '{FAKE_AWS_KEY}'  # nosec",
+        f"GH_TOKEN = '{FAKE_GH_CLASSIC}'  # secret-scanner:ignore",
+        f"STRIPE_KEY = '{FAKE_STRIPE_KEY}'  # pragma: allowlist secret",
+    ]
+    for idx, line in enumerate(suppressed_lines, start=1):
+        findings = matcher.scan_line(line=line, line_number=idx, file_path="test_auth.py")
+        assert len(findings) == 0, f"Expected suppression for: {line}"

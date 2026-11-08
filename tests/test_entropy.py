@@ -92,3 +92,47 @@ def test_extract_high_entropy_ignores_repetitive_tokens():
     text = "divider = '------------------------------------'"
     tokens = extract_high_entropy_tokens(text, threshold=3.0)
     assert len(tokens) == 0
+
+
+def test_extract_high_entropy_ignores_assignment_operators():
+    """Verify that mid-token equals signs (variable assignments) are not lumped into giant tokens."""
+    text = "severity_weight=SEVERITY_WEIGHT.get(rule.severity.upper(), 0)"
+    tokens = extract_high_entropy_tokens(text, threshold=4.0, min_length=20)
+    assert len(tokens) == 0
+
+
+def test_extract_high_entropy_ignores_file_paths_and_shell_vars():
+    """Verify that shell script file paths with slashes and extensions are ignored."""
+    text = 'chmod +x "$SCRIPT_DIR/setup-archlinux.sh"'
+    tokens = extract_high_entropy_tokens(text, threshold=4.0)
+    assert len(tokens) == 0
+
+    text2 = 'include = "src/components/navigation-bar.tsx"'
+    tokens2 = extract_high_entropy_tokens(text2, threshold=4.0)
+    assert len(tokens2) == 0
+
+
+def test_extract_high_entropy_ignores_placeholders():
+    """Verify common developer placeholders and dummy values are not flagged as high-entropy secrets."""
+    placeholders = [
+        'API_KEY = "YOUR_API_KEY_HERE_PLEASE_REPLACE"',
+        'TOKEN = "placeholder_token_value_xyz123456"',
+        'KEY = "CHANGEME_CHANGEME_1234567890"',
+        'SECRET = "dummy_secret_value_for_testing_only"',
+        'SAMPLE = "sample_access_token_1234567890"',
+    ]
+    for p in placeholders:
+        tokens = extract_high_entropy_tokens(p, threshold=3.5)
+        assert len(tokens) == 0, f"Expected 0 findings for placeholder: {p}"
+
+
+def test_extract_high_entropy_ignores_repetitive_base64_blobs():
+    """Verify repetitive base64 filler or padding strings are filtered out."""
+    repetitive = [
+        'PADDING = "================================"',
+        'BLOB = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="',
+        'ZEROS = "00000000000000000000000000000000"',
+    ]
+    for r in repetitive:
+        tokens = extract_high_entropy_tokens(r, threshold=3.0)
+        assert len(tokens) == 0, f"Expected 0 findings for repetitive data: {r}"
