@@ -9,9 +9,11 @@ from secret_scanner.models import Finding
 
 
 def test_allowlist_path_glob():
-    allowlist = Allowlist(paths=["tests/**", "*.test.js"])
+    allowlist = Allowlist(paths=["tests/**", "*.test.js", "docs", "vendor/"])
     assert allowlist.is_path_ignored("tests/fixtures/secrets.py")
     assert allowlist.is_path_ignored("src/auth.test.js")
+    assert allowlist.is_path_ignored("docs/architecture.md")
+    assert allowlist.is_path_ignored("vendor/thirdparty/lib.py")
     assert not allowlist.is_path_ignored("src/auth.py")
 
 

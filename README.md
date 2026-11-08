@@ -65,22 +65,21 @@ A lightweight, auditable CLI tool designed to identify leaked credentials, API t
 | Dimension | `gitleaks` (v8.x) | `trufflehog` (v3.x) | `secret-scanner` (v0.1.1) |
 | :--- | :--- | :--- | :--- |
 | **Language & Runtime** | Go (compiled binary) | Go (compiled binary) | Python 3.10+ (pure Python, pip installable) |
-| **Scan Speed (Filesystem)** | ~110 MB/s | ~75 MB/s | **~85 MB/s** |
-| **Memory Footprint (RSS)** | ~55 MB | ~120 MB | **~42 MB** |
-| **Target Scale** | Enterprise CI pipelines | Enterprise active scanning | Pre-commit hooks, local security auditing, Python CI gates |
+| **Target Use Case** | CI pipelines & large monorepos | Enterprise active verification | Pre-commit hooks, local security auditing, Python CI gates |
 | **Entropy Model** | Shannon entropy | Shannon entropy | **Configurable Shannon entropy ($H \ge 3.2$)** |
 | **Masking by Default** | Partial | Partial | **Full Dynamic Masking (zero secret leakage)** |
 | **Configuration Format** | TOML | YAML | **Standard YAML & JSON** |
+| **Reporting Formats** | SARIF, JSON, CSV, JUnit | JSON, stdout | **Console, structured JSON, OASIS SARIF v2.1.0** |
 
 ### What secret-scanner Does
 - Provides a modular, transparent Python implementation where detection heuristics, regex grouping, and entropy thresholds are easily inspected and customized.
 - Ships with built-in zero-configuration default rules for major cloud providers and developer platforms.
 - Supports flexible allowlisting via `.secretsignore`, rule-specific path globs, SHA-256 secret hashes, unique finding fingerprints, and inline `# nosec` annotations.
-- Provides standard pre-commit hook integration via `.pre-commit-hooks.yaml`.
+- Provides standard pre-commit hook integration via `.pre-commit-hooks.yaml` and `.pre-commit-config.yaml`.
+- Generates OASIS SARIF v2.1.0 reports for native integration into GitHub Code Scanning and CI dashboards.
 
 ### What secret-scanner Does NOT Do
 - **Does not stream remote git repositories directly over HTTP/SSH**: Requires a local folder or cloned git repository on the host filesystem.
-- **Does not generate SARIF (Static Analysis Results Interchange Format) reports**: Focuses on direct human-readable terminal output and standard JSON documents.
 - **Does not run parallel multi-core commit graph traversal**: Uses sequential diff parsing via the local `git` binary, rather than a multi-threaded commit graph worker pool.
 - **Does not automate key revocation or cloud rotation**: Identifies leaks and attributes commits; key revocation and secret rotation must be executed via cloud vendor management consoles or APIs.
 
@@ -229,7 +228,7 @@ secret-scanner . --git --max-commits 50
 ```
 
 > **Performance Benchmark**:  
-> In local benchmarking on real repositories, a full git history audit took **0.10s** on a 3-commit test repository and **0.46s–1.04s** on a 56-commit repository (`reconflow`).
+> In local benchmarking on real repositories, a directory scan took **0.08s** on `secret-scanner` (19 files) and **0.26s** on `secure-api` (35 files). A full git history audit took **0.44s** on a 13-commit repository (`secure-api`) and **1.78s** on a 78-commit repository (`reconflow`).
 
 ### 3. Pre-Commit Hook Mode
 Inspects staged changes in the git index (`git diff --cached`) before they are committed:
@@ -241,14 +240,15 @@ git add .
 secret-scanner --pre-commit
 ```
 
-### 4. JSON Output for CI/CD Integration
-Outputs a machine-readable JSON report or exports to a file:
+### 4. JSON & SARIF Output for CI/CD Integration
+Outputs machine-readable reports in JSON or OASIS SARIF v2.1.0 format (for GitHub Code Scanning):
 ```bash
-# Print JSON to stdout
+# Output JSON report
 secret-scanner . --format json
-
-# Save JSON report to file
 secret-scanner . --format json --output audit_report.json
+
+# Output OASIS SARIF v2.1.0 report (for GitHub Code Scanning)
+secret-scanner . --format sarif --output scan_results.sarif
 ```
 
 ### 5. Custom Detection Rules (YAML / JSON)
@@ -272,23 +272,25 @@ secret-scanner . --rules my_rules.yaml --extend-rules
 ```
 
 ### 6. Allowlists & False-Positive Suppression
-Create a `.secretsignore` file in the root of your repository:
-```gitignore
-# Ignore path globs
-tests/**
-docs/*
-*.test.js
+`secret-scanner` automatically looks for `.secretsignore` (or `.secretignore`, `.secret-scanner.yaml`, `.secret-scanner.json`) in the target directory:
 
-# Ignore specific rule on a specific file
+```gitignore
+# 1. Ignore path globs or directories (matches relative path or folder prefix)
+tests/**
+docs/
+*.test.js
+vendor/
+
+# 2. Ignore a specific rule on a specific file path
 rule:generic-password-assignment:src/mock_auth.py
 
-# Ignore known mock key by SHA-256 hash of the secret string (never commit the plaintext)
+# 3. Ignore a known mock key across all files by SHA-256 hash of the raw secret
 hash:1a5d44a2dca19669d72edf4c4f1c27c4c1ca4b4408fbb17f6ce4ad452d78ddb3
 
-# Ignore a specific finding instance by its 16-hex fingerprint (SHA-256 of rule:file:line:commit)
+# 4. Ignore a specific finding instance by its 16-hex fingerprint (SHA-256 of rule:file:line:commit)
 fingerprint:7750bc52db75218c
 
-# Ignore via regex pattern
+# 5. Ignore tokens or lines matching a regular expression
 regex:.*EXAMPLE.*
 ```
 
@@ -300,6 +302,7 @@ Inline comment suppression is also supported directly in source code:
 ```python
 TEST_MOCK_PASSWORD = "Password123!"  # nosec
 DUMMY_TOKEN = "ghp_fake12345"        # secret-scanner:ignore
+TEST_STRIPE_KEY = "sk_live_dummy..." # pragma: allowlist secret
 ```
 
 ---
@@ -307,7 +310,7 @@ DUMMY_TOKEN = "ghp_fake12345"        # secret-scanner:ignore
 ## Real Demo Output
 
 ### Demo 1: Git History Audit on Deleted Files (Planted Repo)
-In this verification run on a planted repository, an AWS access key was committed to `aws_creds.py` in commit `26902150` and deleted from the working tree in commit `9897f3e`. Running `secret-scanner . --git` uncovers the historical leak across the git diff log in **0.10s** (tested against real repositories including `reconflow` across 56 commits in **0.46s–1.04s**), attributing commit author and timestamp, and deduplicating overlapping rule matches to keep the highest-severity finding (`CRITICAL`):
+In this verification run on a planted repository, an AWS access key was committed to `aws_creds.py` in commit `26902150` and deleted from the working tree in commit `9897f3e`. Running `secret-scanner . --git` uncovers the historical leak across the git diff log in **0.10s** (tested against real repositories including `secure-api` across 13 commits in **0.44s** and `reconflow` across 78 commits in **1.78s**), attributing commit author and timestamp, and deduplicating overlapping rule matches to keep the highest-severity finding (`CRITICAL`):
 
 ```text
 --- secret-scanner audit report ---
@@ -439,7 +442,7 @@ repos:
 
 ## Running Tests & Code Quality
 
-The test suite contains **48 automated tests** covering entropy math, rule compilation, pattern matching, finding deduplication, allowlist filtering, filesystem scanning, git history diff parsing, pre-commit staging, and CLI exit codes. All test credentials are dynamically assembled synthetic dummies.
+The test suite contains **62 automated tests** covering entropy math, rule compilation, pattern matching, finding deduplication, allowlist filtering, filesystem scanning, git history diff parsing, pre-commit staging, and CLI exit codes. All test credentials are dynamically assembled synthetic dummies.
 
 ### 1. Run Unit & Integration Tests
 ```bash
@@ -465,10 +468,10 @@ In adherence to clean scope engineering, `secret-scanner` prioritizes auditable,
 ### Current Limitations
 1. **Local Filesystem Only**: Does not clone or stream remote Git URLs over the network directly (requires a local clone or directory).
 2. **Sequential Commit Processing**: Git history analysis runs through the local `git log` parser sequentially; large repositories with >100,000 commits will run slower than multi-threaded compiled Go binaries.
-3. **Report Formats**: Supports rich colored Console text and structured JSON, but does not currently output SARIF.
+3. **No Automated Key Revocation**: Focuses on defensive identification and audit reporting; token revocation and secret rotation must be performed via cloud provider management consoles or CLI tools.
 
 ### Roadmap
-- [ ] **SARIF Reporting Output**: Add `--format sarif` for direct native integration into GitHub Code Scanning alerts.
+- [x] **SARIF Reporting Output**: OASIS SARIF v2.1.0 output via `--format sarif` for direct native integration into GitHub Code Scanning alerts.
 - [ ] **Multi-Process Worker Pool**: Parallelize directory traversal and commit chunk processing via Python's `concurrent.futures`.
 - [ ] **Automatic Git-Filter-Repo Helper**: Command-line recipe generator to help developers purge leaked secrets from repository history using `git-filter-repo`.
 

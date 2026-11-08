@@ -47,10 +47,12 @@ class Allowlist:
             norm_pat = pattern.replace("\\", "/")
             if norm_pat.startswith("./"):
                 norm_pat = norm_pat[2:]
-            # Support both direct fnmatch and directory prefix matches
+            # Support direct fnmatch, directory prefix matches, and bare directory names
             if fnmatch.fnmatch(norm_path, norm_pat):
                 return True
             if norm_pat.endswith("/") and norm_path.startswith(norm_pat):
+                return True
+            if norm_path.startswith(norm_pat + "/"):
                 return True
             if fnmatch.fnmatch(Path(norm_path).name, norm_pat):
                 return True
