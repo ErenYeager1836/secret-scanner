@@ -11,7 +11,7 @@ from typing import List, Optional
 
 from secret_scanner import __version__
 from secret_scanner.allowlist import find_default_allowlist, load_allowlist_from_file
-from secret_scanner.formatter import ConsoleFormatter, JsonFormatter
+from secret_scanner.formatter import ConsoleFormatter, JsonFormatter, SarifFormatter
 from secret_scanner.matcher import ContentMatcher
 from secret_scanner.models import ScanSummary
 from secret_scanner.rules import RuleEngine, load_default_rules, load_rules_from_file
@@ -86,9 +86,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--format",
-        choices=["console", "json"],
+        choices=["console", "json", "sarif"],
         default="console",
-        help="Output format (default: console).",
+        help="Output format: console, json, or sarif (default: console).",
     )
     parser.add_argument(
         "-o",
@@ -177,6 +177,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         if args.format == "json":
             JsonFormatter.render(summary, stream=out_stream)
+        elif args.format == "sarif":
+            SarifFormatter.render(summary, stream=out_stream)
         else:
             ConsoleFormatter.render(summary, stream=out_stream)
     finally:

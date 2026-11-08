@@ -124,3 +124,86 @@ class JsonFormatter:
     def render(summary: ScanSummary, stream: TextIO = sys.stdout) -> None:
         data = summary.to_dict()
         _safe_write(stream, json.dumps(data, indent=2) + "\n")
+
+
+SARIF_LEVEL_MAP = {
+    "CRITICAL": "error",
+    "HIGH": "error",
+    "MEDIUM": "warning",
+    "LOW": "note",
+}
+
+
+class SarifFormatter:
+    """Renders scan findings in OASIS SARIF v2.1.0 format for GitHub Code Scanning."""
+
+    @staticmethod
+    def to_sarif_dict(summary: ScanSummary) -> dict:
+        rule_map = {}
+        results = []
+
+        for f in summary.findings:
+            sarif_level = SARIF_LEVEL_MAP.get(f.severity.upper(), "warning")
+            if f.rule_id not in rule_map:
+                rule_map[f.rule_id] = {
+                    "id": f.rule_id,
+                    "name": f.rule_name.replace(" ", ""),
+                    "shortDescription": {"text": f.rule_name},
+                    "defaultConfiguration": {"level": sarif_level},
+                }
+
+            result_item = {
+                "ruleId": f.rule_id,
+                "level": sarif_level,
+                "message": {
+                    "text": f"Potential {f.rule_name} detected ({f.masked_secret}).",
+                },
+                "locations": [
+                    {
+                        "physicalLocation": {
+                            "artifactLocation": {
+                                "uri": f.file_path,
+                                "uriBaseId": "%SRCROOT%",
+                            },
+                            "region": {
+                                "startLine": max(1, f.line_number),
+                                "snippet": {
+                                    "text": f.line_content,
+                                },
+                            },
+                        }
+                    }
+                ],
+                "properties": {
+                    "maskedSecret": f.masked_secret,
+                    "entropy": round(f.entropy, 2) if f.entropy is not None else None,
+                    "fingerprint": f.fingerprint,
+                },
+            }
+            if f.commit_hash:
+                result_item["properties"]["commitHash"] = f.commit_hash
+            results.append(result_item)
+
+        sarif_doc = {
+            "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
+            "version": "2.1.0",
+            "runs": [
+                {
+                    "tool": {
+                        "driver": {
+                            "name": summary.scanner,
+                            "version": summary.version,
+                            "informationUri": "https://github.com/ErenYeager1836/secret-scanner",
+                            "rules": list(rule_map.values()),
+                        }
+                    },
+                    "results": results,
+                }
+            ],
+        }
+        return sarif_doc
+
+    @classmethod
+    def render(cls, summary: ScanSummary, stream: TextIO = sys.stdout) -> None:
+        data = cls.to_sarif_dict(summary)
+        _safe_write(stream, json.dumps(data, indent=2) + "\n")
