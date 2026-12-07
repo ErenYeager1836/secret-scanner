@@ -35,6 +35,15 @@
   secret_group: 1
   tags: [github, token]
 
+- id: github-oauth-token
+  name: GitHub OAuth Access Token
+  description: Identifies GitHub OAuth access tokens prefixed with gho_
+  pattern: "\\b(gho_[a-zA-Z0-9]{36})\\b"
+  severity: HIGH
+  entropy_threshold: null
+  secret_group: 1
+  tags: [github, oauth]
+
 - id: private-key-header
   name: Asymmetric Private Key Block
   description: Identifies PEM-encoded RSA, DSA, EC, OPENSSH, or PGP private key headers
