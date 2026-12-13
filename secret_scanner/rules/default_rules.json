@@ -1,5 +1,15 @@
 [
   {
+    "id": "orks-key",
+    "name": "ORKS Revocable API Key",
+    "description": "Identifies self-identifying ORKS API keys (orks_<issuer>_<secret>_<check>); matches are confirmed with the key's CRC-32 checksum",
+    "pattern": "(?<![0-9A-Za-z_.\\-])(orks(?:-[0-9a-z]{1,8})?_[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*_[0-9A-Za-z]{22,86}_[0-9A-Za-z]{6})(?![0-9A-Za-z])",
+    "severity": "CRITICAL",
+    "entropy_threshold": null,
+    "secret_group": 1,
+    "tags": ["orks", "api-key", "revocable"]
+  },
+  {
     "id": "aws-access-key-id",
     "name": "AWS Access Key ID",
     "description": "Identifies 20-character AWS access key identifiers (AKIA, ABIA, ACCA, ASIA)",

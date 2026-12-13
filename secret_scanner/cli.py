@@ -98,6 +98,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="File path to write the scan report.",
     )
     parser.add_argument(
+        "--revoke-orks",
+        action="store_true",
+        help=(
+            "For each ORKS key found, ask its issuer to quarantine it (needs the orkskit "
+            "package). Dry run unless --yes is also given."
+        ),
+    )
+    parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="With --revoke-orks: really send the revocation requests.",
+    )
+    parser.add_argument(
+        "--orks-contact",
+        type=str,
+        default=None,
+        help="With --revoke-orks: reporter contact sent to issuers, e.g. mailto:you@example.org.",
+    )
+    parser.add_argument(
         "-v",
         "--verbose",
         action="store_true",
@@ -112,9 +131,40 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def run_scan(args: argparse.Namespace) -> ScanSummary:
-    target_path = Path(args.path)
+def revoke_orks_keys(matcher: ContentMatcher, args: argparse.Namespace) -> int:
+    """Report every ORKS key the scan found to its issuer. Returns the number that failed."""
+    if not matcher.orks_keys:
+        return 0
+    try:
+        from orkskit.reporter import Reporter
+    except ImportError:
+        sys.stderr.write(
+            "--revoke-orks needs orkskit: pip install git+https://github.com/ErenYeager1836/orkskit\n"
+        )
+        return len(matcher.orks_keys)
 
+    reporter = Reporter(reporter_contact=args.orks_contact)
+    failed = 0
+    mode = "revoking" if args.yes else "dry run"
+    sys.stderr.write(f"ORKS: {len(matcher.orks_keys)} key(s) found, {mode}\n")
+    for key, finding in matcher.orks_keys.items():
+        outcome = reporter.revoke(
+            key, dry_run=not args.yes, location=f"{finding.file_path}:{finding.line_number}"
+        )
+        line = f"  {outcome.action.value}: {outcome.key_redacted} ({outcome.location})"
+        if outcome.mode_applied:
+            line += f" mode={outcome.mode_applied}"
+        if outcome.hard_revoke_at:
+            line += f" hard_revoke_at={outcome.hard_revoke_at}"
+        if outcome.detail:
+            line += f" - {outcome.detail}"
+        sys.stderr.write(line + "\n")
+        if not outcome.ok:
+            failed += 1
+    return failed
+
+
+def build_matcher(args: argparse.Namespace, target_path: Path) -> ContentMatcher:
     # 1. Load Rules
     if args.rules:
         custom_rules = load_rules_from_file(args.rules)
@@ -134,12 +184,18 @@ def run_scan(args: argparse.Namespace) -> ScanSummary:
         allowlist = find_default_allowlist(target_path if target_path.is_dir() else target_path.parent)
 
     # 3. Initialize Matcher
-    matcher = ContentMatcher(
+    return ContentMatcher(
         rule_engine=rule_engine,
         allowlist=allowlist,
         enable_entropy=args.entropy,
         entropy_threshold=args.entropy_threshold,
     )
+
+
+def run_scan(args: argparse.Namespace, matcher: Optional[ContentMatcher] = None) -> ScanSummary:
+    target_path = Path(args.path)
+    if matcher is None:
+        matcher = build_matcher(args, target_path)
 
     # 4. Execute Scanner Mode
     if getattr(args, "pre_commit", False):
@@ -158,7 +214,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        summary = run_scan(args)
+        matcher = build_matcher(args, Path(args.path))
+        summary = run_scan(args, matcher)
     except Exception as err:
         sys.stderr.write(f"Error: {err}\n")
         return 2
@@ -184,6 +241,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     finally:
         if file_handle:
             file_handle.close()
+
+    if args.revoke_orks:
+        revoke_orks_keys(matcher, args)
 
     # Non-zero exit code when findings exist
     return 1 if summary.total_findings > 0 else 0
