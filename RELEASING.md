@@ -1,0 +1,36 @@
+# Releasing
+
+Releases are published to [PyPI](https://pypi.org/project/secret-scanner/) by
+`.github/workflows/release.yml` when a version tag is pushed. Uploads use
+[Trusted Publishing](https://docs.pypi.org/trusted-publishers/), so no PyPI
+token is stored in GitHub.
+
+## One-time setup
+
+1. On PyPI, open *Your projects > Publishing* and add a **pending trusted
+   publisher** with:
+   - PyPI project name: `secret-scanner`
+   - Owner: `ErenYeager1836`
+   - Repository: `secret-scanner`
+   - Workflow: `release.yml`
+   - Environment: `pypi`
+2. In this repository, go to *Settings > Environments* and create an
+   environment named `pypi`. Adding yourself as a required reviewer means
+   every upload waits for your approval.
+
+## Cutting a release
+
+1. Bump the version in both `pyproject.toml` and `secret_scanner/__init__.py`.
+2. Merge to `main`.
+3. Tag and push:
+
+   ```bash
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
+   ```
+
+The workflow refuses to publish if the tag, `pyproject.toml` and
+`__version__` disagree. It builds the sdist and wheel, runs
+`twine check`, installs the wheel into a clean venv and runs
+`secret-scanner --version`, uploads to PyPI, then creates the GitHub release
+with the files attached.

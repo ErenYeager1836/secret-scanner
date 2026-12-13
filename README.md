@@ -1,6 +1,8 @@
 # secret-scanner: Credential & Secret Leak Detection CLI
 
 [![CI](https://github.com/ErenYeager1836/secret-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/ErenYeager1836/secret-scanner/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/secret-scanner)](https://pypi.org/project/secret-scanner/)
+[![Downloads](https://img.shields.io/pypi/dm/secret-scanner)](https://pypistats.org/packages/secret-scanner)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python: 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/)
 [![Code style: Flake8](https://img.shields.io/badge/code%20style-flake8%20clean-brightgreen.svg)](https://github.com/PyCQA/flake8)
@@ -183,7 +185,14 @@ When scanning repositories with high-entropy token analysis enabled, certain ben
 - Python 3.10 or higher
 - Git
 
-### 1. Install from Source
+### 1. Install from PyPI
+```bash
+pip install secret-scanner
+# or, isolated from your other packages:
+pipx install secret-scanner
+```
+
+### 2. Install from Source
 ```bash
 git clone https://github.com/ErenYeager1836/secret-scanner.git
 cd secret-scanner

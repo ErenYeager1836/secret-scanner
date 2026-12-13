@@ -47,3 +47,26 @@ jobs:
         run: |
           secret-scanner --version
           secret-scanner --help
+
+  package:
+    name: Build & check package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build
+          python -m twine check --strict dist/*
+
+      - name: Install the wheel in a clean venv and run it
+        run: |
+          python -m venv /tmp/wheel-env
+          /tmp/wheel-env/bin/pip install dist/*.whl
+          /tmp/wheel-env/bin/secret-scanner --version
+          /tmp/wheel-env/bin/secret-scanner --help > /dev/null
