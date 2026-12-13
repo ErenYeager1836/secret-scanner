@@ -1,8 +1,8 @@
 # secret-scanner: Credential & Secret Leak Detection CLI
 
 [![CI](https://github.com/ErenYeager1836/secret-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/ErenYeager1836/secret-scanner/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/entroscan)](https://pypi.org/project/entroscan/)
-[![Downloads](https://img.shields.io/pypi/dm/entroscan)](https://pypistats.org/packages/entroscan)
+[![PyPI](https://img.shields.io/pypi/v/entropyscan)](https://pypi.org/project/entropyscan/)
+[![Downloads](https://img.shields.io/pypi/dm/entropyscan)](https://pypistats.org/packages/entropyscan)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python: 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/)
 [![Code style: Flake8](https://img.shields.io/badge/code%20style-flake8%20clean-brightgreen.svg)](https://github.com/PyCQA/flake8)
@@ -186,11 +186,11 @@ When scanning repositories with high-entropy token analysis enabled, certain ben
 - Git
 
 ### 1. Install from PyPI
-The package is published as [`entroscan`](https://pypi.org/project/entroscan/) (the name `secret-scanner` is too close to existing PyPI projects). It installs the `secret-scanner` command:
+The package is published as [`entropyscan`](https://pypi.org/project/entropyscan/) (the name `secret-scanner` is too close to existing PyPI projects). It installs the `secret-scanner` command:
 ```bash
-pip install entroscan
+pip install entropyscan
 # or, isolated from your other packages:
-pipx install entroscan
+pipx install entropyscan
 ```
 
 ### 2. Install from Source

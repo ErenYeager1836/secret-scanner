@@ -1,6 +1,6 @@
 # Releasing
 
-Releases are published to [PyPI](https://pypi.org/project/entroscan/) by
+Releases are published to [PyPI](https://pypi.org/project/entropyscan/) by
 `.github/workflows/release.yml` when a version tag is pushed. Uploads use
 [Trusted Publishing](https://docs.pypi.org/trusted-publishers/), so no PyPI
 token is stored in GitHub.
@@ -9,7 +9,7 @@ token is stored in GitHub.
 
 1. On PyPI, open *Your projects > Publishing* and add a **pending trusted
    publisher** with:
-   - PyPI project name: `entroscan`
+   - PyPI project name: `entropyscan`
    - Owner: `ErenYeager1836`
    - Repository: `secret-scanner`
    - Workflow: `release.yml`

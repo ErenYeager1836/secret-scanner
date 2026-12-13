@@ -3,7 +3,7 @@ requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "entroscan"
+name = "entropyscan"
 version = "0.1.2"
 description = "Lightweight secret scanner for local directories and git history with Shannon entropy analysis."
 readme = "README.md"
