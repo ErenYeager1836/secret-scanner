@@ -1,0 +1,86 @@
+name: Publish container image
+
+# Publishes ghcr.io/erenyeager1836/secret-scanner (it shows up under Packages on the
+# GitHub profile and on this repo's page).
+#   - push to main      -> :edge
+#   - tag vX.Y.Z        -> :X.Y.Z, :X.Y, :latest
+#   - manual run        -> :<version> and :latest, for an existing release
+# Pull requests that touch the image only build it and smoke-test it.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".github/workflows/docker-publish.yml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version to publish from main, e.g. 0.1.0 (must match pyproject.toml)"
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/erenyeager1836/secret-scanner
+
+jobs:
+  image:
+    name: Build, test and push
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check requested version matches pyproject.toml
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          ACTUAL=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          echo "requested=$REQUESTED pyproject=$ACTUAL"
+          test "$REQUESTED" = "$ACTUAL"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Smoke-test the image before pushing
+        run: |
+          docker build -t image-under-test .
+          docker run --rm image-under-test --version
+          test "$(docker run --rm --entrypoint id image-under-test -u)" = "10001"
+
+      - name: Log in to ghcr.io
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tags and labels
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=edge,branch=main
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=${{ inputs.version }},enable=${{ github.event_name == 'workflow_dispatch' }}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
+
+      - name: Build and push (amd64 + arm64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
