@@ -193,7 +193,16 @@ pip install entropyscan
 pipx install entropyscan
 ```
 
-### 2. Install from Source
+### 2. Run with Docker
+```bash
+# scan the current directory
+docker run --rm -v "$PWD:/src" ghcr.io/erenyeager1836/secret-scanner .
+# scan git history
+docker run --rm -v "$PWD:/src" ghcr.io/erenyeager1836/secret-scanner . --git
+```
+The image includes git, runs as an unprivileged user, and is published for `linux/amd64` and `linux/arm64`.
+
+### 3. Install from Source
 ```bash
 git clone https://github.com/ErenYeager1836/secret-scanner.git
 cd secret-scanner

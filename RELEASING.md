@@ -39,3 +39,11 @@ The workflow refuses to publish if the tag, `pyproject.toml` and
 `twine check`, installs the wheel into a clean venv and runs
 `secret-scanner --version`, uploads to PyPI, then creates the GitHub release
 with the files attached.
+
+## Container image
+
+`.github/workflows/docker-publish.yml` pushes the container image to
+ghcr.io: `:edge` on every push to `main`, and `:X.Y.Z`, `:X.Y` and
+`:latest` on every version tag. To publish an image for a release that
+already exists, run the workflow by hand (*Actions > Publish container
+image > Run workflow*) and enter that version.
