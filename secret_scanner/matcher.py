@@ -4,7 +4,7 @@ Detection engine matching lines against regex rules and Shannon entropy heuristi
 
 from __future__ import annotations
 
-from typing import List, Optional, Set
+from typing import Dict, List, Optional, Set
 
 from secret_scanner.allowlist import Allowlist
 from secret_scanner.entropy import (
@@ -15,6 +15,7 @@ from secret_scanner.entropy import (
     shannon_entropy,
 )
 from secret_scanner.models import Finding
+from secret_scanner.orks import is_valid_orks_key
 from secret_scanner.rules import RuleEngine
 
 
@@ -74,6 +75,11 @@ class ContentMatcher:
         self.allowlist = allowlist or Allowlist()
         self.enable_entropy = enable_entropy
         self.entropy_threshold = entropy_threshold
+        # Checksum-valid ORKS keys seen during the scan, raw key -> first finding.
+        # Kept in memory only (never serialized) so --revoke-orks can act on them.
+        self.orks_keys: Dict[str, Finding] = {}
+
+    ORKS_RULE_ID = "orks-key"
 
     def scan_line(
         self,
@@ -102,6 +108,10 @@ class ContentMatcher:
                     sec_end = match.end(0)
 
                 if not raw_secret:
+                    continue
+
+                # ORKS keys carry a CRC-32 check: confirm it so near-misses are not reported.
+                if rule.id == self.ORKS_RULE_ID and not is_valid_orks_key(raw_secret):
                     continue
 
                 entropy_val = shannon_entropy(raw_secret)
@@ -157,6 +167,9 @@ class ContentMatcher:
         selected.sort(key=lambda c: c.sec_start)
 
         findings: List[Finding] = [c.finding for c in selected]
+        for c in selected:
+            if c.finding.rule_id == self.ORKS_RULE_ID:
+                self.orks_keys.setdefault(c.raw_secret, c.finding)
         flagged_raw_secrets: Set[str] = {c.raw_secret for c in selected}
 
         # 2. Standalone Shannon Entropy Analysis (if enabled)

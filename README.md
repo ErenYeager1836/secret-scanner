@@ -33,6 +33,7 @@ A lightweight, auditable CLI tool designed to identify leaked credentials, API t
   - [4. JSON Output for CI/CD Integration](#4-json-output-for-cicd-integration)
   - [5. Custom Detection Rules (YAML / JSON)](#5-custom-detection-rules-yaml--json)
   - [6. Allowlists & False-Positive Suppression](#6-allowlists--false-positive-suppression)
+  - [7. Revoking Leaked ORKS Keys](#7-revoking-leaked-orks-keys)
 - [Real Demo Output](#real-demo-output)
   - [Demo 1: Git History Audit on Deleted Files (Planted Repo)](#demo-1-git-history-audit-on-deleted-files-planted-repo)
   - [Demo 2: Local Directory Scan](#demo-2-local-directory-scan)
@@ -83,7 +84,7 @@ A lightweight, auditable CLI tool designed to identify leaked credentials, API t
 ### What secret-scanner Does NOT Do
 - **Does not stream remote git repositories directly over HTTP/SSH**: Requires a local folder or cloned git repository on the host filesystem.
 - **Does not run parallel multi-core commit graph traversal**: Uses sequential diff parsing via the local `git` binary, rather than a multi-threaded commit graph worker pool.
-- **Does not automate key revocation or cloud rotation**: Identifies leaks and attributes commits; key revocation and secret rotation must be executed via cloud vendor management consoles or APIs.
+- **Does not rotate keys or revoke non-ORKS credentials**: Identifies leaks and attributes commits; most keys must still be revoked in the vendor's console. The exception is [ORKS](https://github.com/6d6b68/ORKS) keys, which `--revoke-orks` can send to their issuer (see [Usage 7](#7-revoking-leaked-orks-keys)).
 
 ---
 
@@ -145,6 +146,7 @@ To prevent the scanner itself from exposing secrets during terminal screen share
 
 | Rule ID | Target Credential Type | Severity | Default Entropy Gate |
 | :--- | :--- | :--- | :--- |
+| `orks-key` | [ORKS](https://github.com/6d6b68/ORKS) revocable API key (`orks_<issuer>_...`), confirmed by its CRC-32 checksum | `CRITICAL` | — |
 | `aws-access-key-id` | AWS Access Key ID (`AKIA`, `ABIA`, `ACCA`, `ASIA`) | `CRITICAL` | — |
 | `aws-secret-access-key` | AWS Secret Access Key (40-char base64 assignment) | `CRITICAL` | $\ge 4.1$ |
 | `github-pat-classic` | GitHub Classic Personal Access Token (`ghp_...`) | `CRITICAL` | — |
@@ -323,6 +325,18 @@ TEST_MOCK_PASSWORD = "Password123!"  # nosec
 DUMMY_TOKEN = "ghp_fake12345"        # secret-scanner:ignore
 TEST_STRIPE_KEY = "sk_live_dummy..." # pragma: allowlist secret
 ```
+
+### 7. Revoking Leaked ORKS Keys
+[ORKS](https://github.com/6d6b68/ORKS) keys name their issuer, and ORKS issuers publish an unauthenticated revocation endpoint. With [orkskit](https://github.com/ErenYeager1836/orkskit) installed, `--revoke-orks` asks each key's issuer to quarantine it. It is a dry run unless you add `--yes`:
+
+```bash
+pip install git+https://github.com/ErenYeager1836/orkskit
+
+secret-scanner . --revoke-orks                     # show what would be sent
+secret-scanner . --revoke-orks --yes --orks-contact mailto:security@example.org
+```
+
+Only checksum-valid keys are acted on, the issuer's endpoint must sit on the issuer's own domain, private and internal addresses are refused, and the raw key is never printed. The scan report itself is unchanged.
 
 ---
 
