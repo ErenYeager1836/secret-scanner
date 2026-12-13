@@ -56,7 +56,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/secret-scanner
+      url: https://pypi.org/p/entropyscan
     permissions:
       id-token: write # Trusted Publishing OIDC token, nothing else
     steps:
@@ -80,11 +80,17 @@ jobs:
           name: dist
           path: dist/
 
-      - name: Create release with distributions attached
+      - name: Create release (or update it) with distributions attached
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "$GITHUB_REF_NAME" \
-            --generate-notes
+          # The tag may come from a release drafted in the GitHub UI, in which
+          # case the release already exists and only needs the files.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$GITHUB_REF_NAME" \
+              --generate-notes
+          fi

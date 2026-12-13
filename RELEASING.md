@@ -1,6 +1,6 @@
 # Releasing
 
-Releases are published to [PyPI](https://pypi.org/project/secret-scanner/) by
+Releases are published to [PyPI](https://pypi.org/project/entropyscan/) by
 `.github/workflows/release.yml` when a version tag is pushed. Uploads use
 [Trusted Publishing](https://docs.pypi.org/trusted-publishers/), so no PyPI
 token is stored in GitHub.
@@ -9,7 +9,7 @@ token is stored in GitHub.
 
 1. On PyPI, open *Your projects > Publishing* and add a **pending trusted
    publisher** with:
-   - PyPI project name: `secret-scanner`
+   - PyPI project name: `entropyscan`
    - Owner: `ErenYeager1836`
    - Repository: `secret-scanner`
    - Workflow: `release.yml`
@@ -28,6 +28,11 @@ token is stored in GitHub.
    git tag vX.Y.Z
    git push origin vX.Y.Z
    ```
+
+You can also create the tag from the GitHub web UI: *Releases > Draft a new
+release*, type a new tag such as `vX.Y.Z` targeting `main`, and publish. The
+workflow then attaches the built files to that release instead of creating a
+new one.
 
 The workflow refuses to publish if the tag, `pyproject.toml` and
 `__version__` disagree. It builds the sdist and wheel, runs
