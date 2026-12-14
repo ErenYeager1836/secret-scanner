@@ -3,6 +3,8 @@
 [![CI](https://github.com/ErenYeager1836/secret-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/ErenYeager1836/secret-scanner/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/entropyscan)](https://pypi.org/project/entropyscan/)
 [![Downloads](https://img.shields.io/pypi/dm/entropyscan)](https://pypistats.org/packages/entropyscan)
+[![Dependent repos](https://img.shields.io/librariesio/dependent-repos/pypi/entropyscan)](https://libraries.io/pypi/entropyscan/usage)
+[![Dependent packages](https://img.shields.io/librariesio/dependents/pypi/entropyscan)](https://libraries.io/pypi/entropyscan/dependents)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python: 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/)
 [![Code style: Flake8](https://img.shields.io/badge/code%20style-flake8%20clean-brightgreen.svg)](https://github.com/PyCQA/flake8)
