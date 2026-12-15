@@ -6,11 +6,11 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-import re
 import subprocess  # nosec B404
 import time
-from typing import List, Optional, Set
+from typing import Iterable, Iterator, List, Optional, Set
 
+from secret_scanner.gitdiff import COMMIT_MARK, LOG_FORMAT, PATCH_FLAGS, iter_added_lines, run_git_lines
 from secret_scanner.matcher import ContentMatcher
 from secret_scanner.models import Finding, ScanSummary
 
@@ -76,6 +76,25 @@ def is_binary_file(file_path: Path) -> bool:
             return b"\x00" in chunk
     except OSError:
         return True
+
+
+def scan_patch_lines(matcher: ContentMatcher, lines: Iterable[str]) -> List[Finding]:
+    """Scans the added lines of git patch output, honouring skip rules and the allowlist."""
+    findings: List[Finding] = []
+    for added in iter_added_lines(lines):
+        if should_skip_file(added.file_path) or matcher.allowlist.is_path_ignored(added.file_path):
+            continue
+        findings.extend(
+            matcher.scan_line(
+                line=added.text,
+                line_number=added.line_number,
+                file_path=added.file_path,
+                commit_hash=added.commit_hash,
+                commit_author=added.commit_author,
+                commit_date=added.commit_date,
+            )
+        )
+    return findings
 
 
 class DirectoryScanner:
@@ -191,25 +210,14 @@ class GitHistoryScanner:
         if not self.is_git_repo(repo_path):
             raise ValueError(f"Directory is not a git repository: {target_path}")
 
-        # Construct git log command
-        cmd = ["git", "log", "-p", "--full-history", "--all", "--unified=0"]
+        cmd = ["log", "-p", "--full-history", "--all", LOG_FORMAT] + PATCH_FLAGS
         if max_commits and max_commits > 0:
             cmd.extend(["-n", str(max_commits)])
 
         try:
-            res = subprocess.run(  # nosec B603 B607
-                cmd,
-                cwd=str(repo_path),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                check=True,
-            )
+            findings, commits_count = self._scan_added_lines(run_git_lines(cmd, str(repo_path)))
         except subprocess.CalledProcessError as err:
             raise RuntimeError(f"Git log failed: {err.stderr}") from err
-
-        findings, commits_count = self._parse_git_diff(res.stdout)
 
         return ScanSummary(
             target=str(target_path),
@@ -220,66 +228,16 @@ class GitHistoryScanner:
             findings=findings,
         )
 
-    def _parse_git_diff(self, diff_text: str) -> tuple[List[Finding], int]:
-        findings: List[Finding] = []
+    def _scan_added_lines(self, lines: Iterable[str]) -> tuple[List[Finding], int]:
         commits_seen: Set[str] = set()
 
-        current_commit: Optional[str] = None
-        current_author: Optional[str] = None
-        current_date: Optional[str] = None
-        current_file: Optional[str] = None
-        current_line_num: int = 1
+        def counted(stream: Iterable[str]) -> Iterator[str]:
+            for line in stream:
+                if line.startswith(COMMIT_MARK):
+                    commits_seen.add(line[1:].split("\x1f", 1)[0])
+                yield line
 
-        commit_re = re.compile(r"^commit\s+([a-f0-9]{7,40})")
-        author_re = re.compile(r"^Author:\s+(.+)")
-        date_re = re.compile(r"^Date:\s+(.+)")
-        diff_file_re = re.compile(r"^\+\+\+\s+b/(.+)")
-        hunk_re = re.compile(r"^@@\s+-[0-9,]+\s+\+([0-9]+)")
-
-        for line in diff_text.splitlines():
-            # Check commit header
-            m_commit = commit_re.match(line)
-            if m_commit:
-                current_commit = m_commit.group(1)[:8]
-                commits_seen.add(current_commit)
-                continue
-
-            m_author = author_re.match(line)
-            if m_author:
-                current_author = m_author.group(1).strip()
-                continue
-
-            m_date = date_re.match(line)
-            if m_date:
-                current_date = m_date.group(1).strip()
-                continue
-
-            m_file = diff_file_re.match(line)
-            if m_file:
-                current_file = m_file.group(1).strip()
-                continue
-
-            m_hunk = hunk_re.match(line)
-            if m_hunk:
-                current_line_num = int(m_hunk.group(1))
-                continue
-
-            # Detect added lines in diff (starts with '+', but not '+++')
-            if line.startswith("+") and not line.startswith("+++"):
-                added_line = line[1:]
-                if current_file:
-                    if not should_skip_file(current_file) and not self.matcher.allowlist.is_path_ignored(current_file):
-                        line_findings = self.matcher.scan_line(
-                            line=added_line,
-                            line_number=current_line_num,
-                            file_path=current_file,
-                            commit_hash=current_commit,
-                            commit_author=current_author,
-                            commit_date=current_date,
-                        )
-                        findings.extend(line_findings)
-                current_line_num += 1
-
+        findings = scan_patch_lines(self.matcher, counted(lines))
         return findings, len(commits_seen)
 
 
@@ -295,51 +253,15 @@ class PreCommitScanner:
         if repo_path.is_file():
             repo_path = repo_path.parent
 
-        # Get staged diff: git diff --cached --unified=0
         try:
-            res = subprocess.run(  # nosec B603 B607
-                ["git", "diff", "--cached", "--unified=0"],
-                cwd=str(repo_path),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                check=True,
+            findings = scan_patch_lines(
+                self.matcher,
+                run_git_lines(["diff", "--cached"] + PATCH_FLAGS, str(repo_path)),
             )
         except subprocess.CalledProcessError as err:
             raise RuntimeError(f"Failed to inspect staged git changes: {err.stderr}") from err
         except FileNotFoundError as err:
             raise RuntimeError(f"Git binary not found: {err}") from err
-
-        findings: List[Finding] = []
-        current_file: Optional[str] = None
-        current_line_num: int = 1
-
-        diff_file_re = re.compile(r"^\+\+\+\s+b/(.+)")
-        hunk_re = re.compile(r"^@@\s+-[0-9,]*\s+\+([0-9]+)")
-
-        for line in res.stdout.splitlines():
-            m_file = diff_file_re.match(line)
-            if m_file:
-                current_file = m_file.group(1).strip()
-                continue
-
-            m_hunk = hunk_re.match(line)
-            if m_hunk:
-                current_line_num = int(m_hunk.group(1))
-                continue
-
-            if line.startswith("+") and not line.startswith("+++"):
-                added_line = line[1:]
-                if current_file:
-                    if not should_skip_file(current_file) and not self.matcher.allowlist.is_path_ignored(current_file):
-                        line_findings = self.matcher.scan_line(
-                            line=added_line,
-                            line_number=current_line_num,
-                            file_path=current_file,
-                        )
-                        findings.extend(line_findings)
-                current_line_num += 1
 
         return ScanSummary(
             target=str(target_path),
