@@ -8,12 +8,16 @@ on:
 
 jobs:
   test:
-    name: Test & Lint (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    name: Test & Lint (Python ${{ matrix.python-version }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         python-version: ["3.10", "3.11", "3.12", "3.13"]
+        include:
+          - os: macos-latest
+            python-version: "3.13"
 
     steps:
       - name: Checkout code
@@ -47,6 +51,12 @@ jobs:
         run: |
           secret-scanner --version
           secret-scanner --help
+
+      - name: Report version matches the package
+        run: |
+          echo 'x' > /tmp/clean.txt
+          v=$(secret-scanner --format json /tmp/clean.txt | python -c "import json,sys; print(json.load(sys.stdin)['version'])")
+          test "$v" = "$(python -c 'import secret_scanner; print(secret_scanner.__version__)')"
 
   package:
     name: Build & check package

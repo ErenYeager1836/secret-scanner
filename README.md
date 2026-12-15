@@ -7,8 +7,6 @@
 [![Dependent packages](https://img.shields.io/librariesio/dependents/pypi/entropyscan)](https://libraries.io/pypi/entropyscan/dependents)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python: 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/)
-[![Code style: Flake8](https://img.shields.io/badge/code%20style-flake8%20clean-brightgreen.svg)](https://github.com/PyCQA/flake8)
-[![Security: Bandit](https://img.shields.io/badge/security-bandit%20passed-brightgreen.svg)](https://github.com/PyCQA/bandit)
 
 A lightweight, auditable CLI tool designed to identify leaked credentials, API tokens, asymmetric private keys, and high-entropy secrets across local filesystems and Git commit histories. Built with **Python 3.10+**, **Shannon entropy heuristics**, customizable **YAML/JSON rule definitions**, and zero-leakage credential masking.
 
@@ -19,7 +17,7 @@ A lightweight, auditable CLI tool designed to identify leaked credentials, API t
 
 ## Table of Contents
 - [What It Does](#what-it-does)
-- [Comparison to Gitleaks](#comparison-to-gitleaks)
+- [Comparison to Gitleaks & TruffleHog](#comparison-to-gitleaks--trufflehog)
   - [What secret-scanner Does](#what-secret-scanner-does)
   - [What secret-scanner Does NOT Do](#what-secret-scanner-does-not-do)
 - [Detection Architecture & Heuristics](#detection-architecture--heuristics)
@@ -40,6 +38,7 @@ A lightweight, auditable CLI tool designed to identify leaked credentials, API t
   - [Demo 1: Git History Audit on Deleted Files (Planted Repo)](#demo-1-git-history-audit-on-deleted-files-planted-repo)
   - [Demo 2: Local Directory Scan](#demo-2-local-directory-scan)
   - [Demo 3: Machine-Readable JSON Output](#demo-3-machine-readable-json-output)
+- [Design notes](docs/DESIGN.md)
 - [Pre-Commit Framework Integration](#pre-commit-framework-integration)
 - [Running Tests & Code Quality](#running-tests--code-quality)
 - [Limitations & Roadmap](#limitations--roadmap)
@@ -67,11 +66,11 @@ A lightweight, auditable CLI tool designed to identify leaked credentials, API t
 
 ## Comparison to Gitleaks & TruffleHog
 
-| Dimension | `gitleaks` (v8.x) | `trufflehog` (v3.x) | `secret-scanner` (v0.1.1) |
+| Dimension | `gitleaks` (v8.x) | `trufflehog` (v3.x) | `secret-scanner` (v0.1.x) |
 | :--- | :--- | :--- | :--- |
 | **Language & Runtime** | Go (compiled binary) | Go (compiled binary) | Python 3.10+ (pure Python, pip installable) |
 | **Target Use Case** | CI pipelines & large monorepos | Enterprise active verification | Pre-commit hooks, local security auditing, Python CI gates |
-| **Entropy Model** | Shannon entropy | Shannon entropy | **Configurable Shannon entropy ($H \ge 3.2$)** |
+| **Entropy Model** | Shannon entropy | Shannon entropy | **Configurable Shannon entropy (default $H \ge 4.3$)** |
 | **Masking by Default** | Partial | Partial | **Full Dynamic Masking (zero secret leakage)** |
 | **Configuration Format** | TOML | YAML | **Standard YAML & JSON** |
 | **Reporting Formats** | SARIF, JSON, CSV, JUnit | JSON, stdout | **Console, structured JSON, OASIS SARIF v2.1.0** |
@@ -140,7 +139,10 @@ To prevent the scanner itself from exposing secrets during terminal screen share
 - **Secrets < 12 characters**: 100% masked with asterisks (zero characters visible, e.g. `********`).
 - **Secrets 12 to 24 characters**: 2 prefix characters + asterisks + 2 suffix characters (e.g. `AK****************LE`).
 - **Secrets > 24 characters**: 3 prefix characters + asterisks + 3 suffix characters (e.g. `sk_t*****************************OPQ`).
-- Code snippets in reports replace the secret occurrence with its masked counterpart. Raw secrets never appear in terminal output, exported JSON files, or exception logs.
+- Code snippets in reports mask **every** secret detected on the line, not only the one the finding is about, so a line like `AWS=<key> GH=<token>` produces two findings whose snippets hide both values. (Before 0.1.3 each snippet masked only its own secret and leaked the other one; `tests/test_matcher.py` pins the fix.)
+
+### Git Output That Configuration Cannot Change
+History and pre-commit scans read `git log -p` / `git diff --cached`. Ordinary git settings change that output: `color.ui=always` wraps headers in ANSI escapes, `diff.mnemonicPrefix` and `diff.noprefix` change the `b/` prefix, `diff.external` and textconv drivers replace the patch, and `core.quotepath` C-quotes non-ASCII paths. Any of these used to make the scanner report a clean result while a secret sat in history. Every git call now pins these settings on the command line, unquotes C-quoted paths, and streams the output instead of buffering it. See [docs/DESIGN.md](docs/DESIGN.md) for the details and `tests/test_git_robustness.py` for the regression tests.
 
 ---
 
@@ -221,7 +223,7 @@ pip install -e ".[dev]"
 Verify installation:
 ```bash
 secret-scanner --version
-# Output: secret-scanner 0.1.1
+# Output: secret-scanner 0.1.3
 ```
 
 ---
@@ -413,7 +415,7 @@ Running with `--format json`:
 ```json
 {
   "scanner": "secret-scanner",
-  "version": "0.1.1",
+  "version": "0.1.3",
   "target": "demo_sample",
   "scan_mode": "directory",
   "files_scanned": 2,
@@ -468,7 +470,7 @@ Add `secret-scanner` to your project's `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/ErenYeager1836/secret-scanner
-    rev: v0.1.1
+    rev: v0.1.2
     hooks:
       - id: secret-scanner
 ```
@@ -502,11 +504,13 @@ In adherence to clean scope engineering, `secret-scanner` prioritizes auditable,
 
 ### Current Limitations
 1. **Local Filesystem Only**: Does not clone or stream remote Git URLs over the network directly (requires a local clone or directory).
-2. **Sequential Commit Processing**: Git history analysis runs through the local `git log` parser sequentially; large repositories with >100,000 commits will run slower than multi-threaded compiled Go binaries.
-3. **No Automated Key Revocation**: Focuses on defensive identification and audit reporting; token revocation and secret rotation must be performed via cloud provider management consoles or CLI tools.
+2. **Sequential Commit Processing**: Git history analysis streams one `git log -p` sequentially. Memory stays flat (scanning the 124-commit, 169 MB `anthropics/claude-cookbooks` history peaks at 220 MB RSS, down from 1.4 GB when the whole log was buffered), but repositories with >100,000 commits run slower than multi-threaded compiled Go binaries.
+3. **Merge resolutions are not scanned**: `git log -p` prints no patch for merge commits, so a secret introduced only while resolving a merge conflict is missed. Gitleaks has the same default.
+4. **No Automated Key Revocation**: Focuses on defensive identification and audit reporting; token revocation and secret rotation must be performed via cloud provider management consoles or CLI tools.
 
 ### Roadmap
 - [x] **SARIF Reporting Output**: OASIS SARIF v2.1.0 output via `--format sarif` for direct native integration into GitHub Code Scanning alerts.
+- [ ] **Scan merge resolutions** with `--diff-merges=remerge` (git 2.36+).
 - [ ] **Multi-Process Worker Pool**: Parallelize directory traversal and commit chunk processing via Python's `concurrent.futures`.
 - [ ] **Automatic Git-Filter-Repo Helper**: Command-line recipe generator to help developers purge leaked secrets from repository history using `git-filter-repo`.
 
