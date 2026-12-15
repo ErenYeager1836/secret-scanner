@@ -4,6 +4,7 @@ Data models and structure definitions for secret-scanner.
 
 from __future__ import annotations
 
+from secret_scanner import __version__
 from dataclasses import dataclass, field
 import hashlib
 from typing import Any, Dict, List, Optional
@@ -76,7 +77,7 @@ class Finding:
 class ScanSummary:
     """Summary of a scan operation over a directory or git history."""
     scanner: str = "secret-scanner"
-    version: str = "0.1.1"
+    version: str = __version__
     target: str = "."
     scan_mode: str = "directory"
     files_scanned: int = 0
