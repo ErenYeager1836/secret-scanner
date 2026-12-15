@@ -175,3 +175,17 @@ def test_real_looking_secrets_with_test_dummy_changeme_reported(default_engine: 
         assert len(findings) >= 1, f"Secret was incorrectly dropped for line: {line}"
         rule_ids = [f.rule_id for f in findings]
         assert expected_rule in rule_ids, f"Expected rule {expected_rule} in {rule_ids} for line: {line}"
+
+
+def test_snippet_masks_every_secret_on_the_line(default_engine):
+    from tests.conftest import FAKE_AWS_KEY, FAKE_GH_CLASSIC
+
+    matcher = ContentMatcher(rule_engine=default_engine)
+    line = f"AWS={FAKE_AWS_KEY} GH={FAKE_GH_CLASSIC}"
+
+    findings = matcher.scan_line(line=line, line_number=1, file_path="two.env")
+
+    assert len(findings) >= 2
+    for finding in findings:
+        assert FAKE_AWS_KEY not in finding.line_content
+        assert FAKE_GH_CLASSIC not in finding.line_content

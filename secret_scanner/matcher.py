@@ -204,4 +204,11 @@ class ContentMatcher:
                     findings.append(finding)
                     flagged_raw_secrets.add(token)
 
+        # Each snippet was masked for its own secret only. When a line holds several
+        # secrets, re-mask every snippet with all of them so no report leaks a value.
+        if len(flagged_raw_secrets) > 1:
+            masked_line = mask_line_content(line, flagged_raw_secrets)
+            for finding in findings:
+                finding.line_content = masked_line
+
         return findings
