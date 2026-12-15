@@ -7,7 +7,7 @@ from __future__ import annotations
 import collections
 import math
 import re
-from typing import List, Tuple
+from typing import Iterable, List, Tuple, Union
 
 
 def shannon_entropy(data: str) -> float:
@@ -60,14 +60,22 @@ def mask_secret(secret: str) -> str:
     return secret[:visible_prefix] + ("*" * masked_len) + secret[-visible_suffix:]
 
 
-def mask_line_content(line: str, secret: str) -> str:
+def mask_line_content(line: str, secrets: Union[str, Iterable[str]]) -> str:
     """
-    Replaces instances of the plaintext secret in a line with its masked counterpart.
+    Replaces every plaintext secret in a line with its masked counterpart.
+
+    Pass every secret detected on the line, not only the one a finding is about:
+    a line such as ``AWS=<key> GH=<token>`` yields two findings, and each finding's
+    snippet must hide both values. Longer secrets are masked first so a secret that
+    contains another one is not left half-masked.
     Truncates overly long lines to prevent bloated reports.
     """
-    cleaned = line.lstrip("\ufeff")
-    masked = mask_secret(secret)
-    sanitized = cleaned.replace(secret, masked).strip()
+    if isinstance(secrets, str):
+        secrets = [secrets]
+    sanitized = line.lstrip("\ufeff")
+    for secret in sorted({s for s in secrets if s}, key=len, reverse=True):
+        sanitized = sanitized.replace(secret, mask_secret(secret))
+    sanitized = sanitized.strip()
     if len(sanitized) > 160:
         sanitized = sanitized[:157] + "..."
     return sanitized
