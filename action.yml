@@ -1,0 +1,100 @@
+name: secret-scanner Entropy Leak Detection
+description: "Find leaked credentials in files and git history using rules plus entropy analysis. SARIF for code scanning."
+author: ErenYeager1836
+branding:
+  icon: eye-off
+  color: red
+
+inputs:
+  path:
+    description: File, directory or git repository to scan
+    default: "."
+  scan-history:
+    description: Scan git commit history instead of the working tree; check out with fetch-depth 0 first ("true" or "false")
+    default: "false"
+  max-commits:
+    description: With scan-history, only scan this many recent commits; empty means all
+    default: ""
+  rules:
+    description: Path to a custom rules file (JSON or YAML)
+    default: ""
+  extend-rules:
+    description: Combine custom rules with the default rules instead of replacing them ("true" or "false")
+    default: "false"
+  allowlist:
+    description: Path to an allowlist file (.secretsignore, JSON or YAML)
+    default: ""
+  entropy-threshold:
+    description: Shannon entropy threshold for flagging high-entropy tokens; empty means the default (4.3)
+    default: ""
+  no-entropy:
+    description: Disable entropy detection and use rules only ("true" or "false")
+    default: "false"
+  fail-on-findings:
+    description: Fail the job when a secret is found ("true" or "false")
+    default: "true"
+  upload-sarif:
+    description: Upload results to GitHub code scanning; needs the security-events write permission ("true" or "false")
+    default: "true"
+
+outputs:
+  sarif-file:
+    description: Path of the SARIF report
+    value: ${{ steps.scan.outputs.sarif-file }}
+  exit-code:
+    description: Exit code of the scan (0 clean, 1 secrets found, 2 error)
+    value: ${{ steps.scan.outputs.exit }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      with:
+        python-version: "3.12"
+    - name: Install secret-scanner
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: pip install "$ACTION_PATH"
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        SS_PATH: ${{ inputs.path }}
+        SS_HISTORY: ${{ inputs.scan-history }}
+        SS_MAX: ${{ inputs.max-commits }}
+        SS_RULES: ${{ inputs.rules }}
+        SS_EXTEND: ${{ inputs.extend-rules }}
+        SS_ALLOW: ${{ inputs.allowlist }}
+        SS_THRESHOLD: ${{ inputs.entropy-threshold }}
+        SS_NOENTROPY: ${{ inputs.no-entropy }}
+      run: |
+        set +e
+        flags=()
+        [ "$SS_HISTORY" = "true" ] && flags+=(--git)
+        [ -n "$SS_MAX" ] && flags+=(--max-commits "$SS_MAX")
+        [ -n "$SS_RULES" ] && flags+=(--rules "$SS_RULES")
+        [ "$SS_EXTEND" = "true" ] && flags+=(--extend-rules)
+        [ -n "$SS_ALLOW" ] && flags+=(--allowlist "$SS_ALLOW")
+        [ -n "$SS_THRESHOLD" ] && flags+=(--entropy-threshold "$SS_THRESHOLD")
+        [ "$SS_NOENTROPY" = "true" ] && flags+=(--no-entropy)
+        sarif="$RUNNER_TEMP/secret-scanner.sarif"
+        secret-scanner "${flags[@]}" --format sarif --output "$sarif" "$SS_PATH"
+        code=$?
+        echo "exit=$code" >> "$GITHUB_OUTPUT"
+        echo "sarif-file=$sarif" >> "$GITHUB_OUTPUT"
+        secret-scanner "${flags[@]}" --format console "$SS_PATH"
+    - name: Upload SARIF
+      if: inputs.upload-sarif == 'true' && steps.scan.outputs.exit != '2'
+      uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
+      with:
+        sarif_file: ${{ steps.scan.outputs.sarif-file }}
+        category: secret-scanner
+    - name: Fail on findings
+      if: inputs.fail-on-findings == 'true' && steps.scan.outputs.exit != '0'
+      shell: bash
+      env:
+        SCAN_EXIT: ${{ steps.scan.outputs.exit }}
+      run: |
+        echo "::error::secret-scanner exited with code $SCAN_EXIT"
+        exit 1

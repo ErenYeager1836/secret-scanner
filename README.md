@@ -463,6 +463,40 @@ Running with `--format json`:
 
 ---
 
+## GitHub Action
+
+```yaml
+permissions:
+  contents: read
+  security-events: write   # lets the action upload findings to code scanning
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0    # only needed with scan-history
+      - uses: ErenYeager1836/secret-scanner@action-v1
+        with:
+          scan-history: true
+```
+
+Findings appear in **Security > Code scanning**, with secret values masked.
+
+| Input | Default | Purpose |
+|---|---|---|
+| `path` | `.` | File, directory or git repository to scan |
+| `scan-history` | `false` | Scan git commit history (check out with `fetch-depth: 0`) |
+| `max-commits` | | With `scan-history`, only the most recent N commits |
+| `rules` / `extend-rules` | | Custom rules file; combine with the defaults when `extend-rules` is `true` |
+| `allowlist` | | Allowlist file (`.secretsignore`, JSON or YAML) |
+| `entropy-threshold` / `no-entropy` | | Tune or disable entropy detection |
+| `fail-on-findings` | `true` | Fail the job when a secret is found |
+| `upload-sarif` | `true` | Upload to code scanning (needs `security-events: write`) |
+
+Outputs: `sarif-file` and `exit-code` (0 clean, 1 secrets found, 2 error).
+
 ## Pre-Commit Framework Integration
 
 Add `secret-scanner` to your project's `.pre-commit-config.yaml`:

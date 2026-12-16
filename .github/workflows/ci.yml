@@ -77,3 +77,50 @@ jobs:
           /tmp/wheel-env/bin/pip install dist/*.whl
           /tmp/wheel-env/bin/secret-scanner --version
           /tmp/wheel-env/bin/secret-scanner --help > /dev/null
+
+  action-selftest:
+    name: GitHub Action works end to end
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Create a dirty and a clean fixture (fake credentials are assembled at run time)
+        run: |
+          mkdir -p "$RUNNER_TEMP/dirty" "$RUNNER_TEMP/clean"
+          printf 'aws_access_key_id = %s\n' "AKIA""IOSFODNN7EXAMPLE" > "$RUNNER_TEMP/dirty/config.py"
+          printf 'secret = "%s"\n' "wJalrXUtnFEMI/K7MDENG/bPxRfiCYE""XAMPLEKEY" >> "$RUNNER_TEMP/dirty/config.py"
+          printf 'print("no secrets here")\n' > "$RUNNER_TEMP/clean/app.py"
+      - name: A directory with secrets must be reported
+        id: dirty
+        uses: ./
+        with:
+          path: ${{ runner.temp }}/dirty
+          fail-on-findings: "false"
+          upload-sarif: "false"
+      - name: Check the outputs
+        env:
+          EXIT: ${{ steps.dirty.outputs.exit-code }}
+          SARIF: ${{ steps.dirty.outputs.sarif-file }}
+        run: |
+          test "$EXIT" = "1"
+          python3 -c "import json,os; r=json.load(open(os.environ['SARIF']))['runs'][0]['results']; assert len(r) >= 1, len(r)"
+      - name: The same directory must fail the job by default
+        id: gate
+        uses: ./
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/dirty
+          upload-sarif: "false"
+      - name: Check the gate failed
+        env:
+          OUTCOME: ${{ steps.gate.outcome }}
+        run: test "$OUTCOME" = "failure"
+      - name: A clean directory must pass
+        uses: ./
+        with:
+          path: ${{ runner.temp }}/clean
+          upload-sarif: "false"
+
