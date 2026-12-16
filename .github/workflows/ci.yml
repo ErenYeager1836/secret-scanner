@@ -93,6 +93,14 @@ jobs:
           printf 'aws_access_key_id = %s\n' "AKIA""IOSFODNN7EXAMPLE" > "$RUNNER_TEMP/dirty/config.py"
           printf 'secret = "%s"\n' "wJalrXUtnFEMI/K7MDENG/bPxRfiCYE""XAMPLEKEY" >> "$RUNNER_TEMP/dirty/config.py"
           printf 'print("no secrets here")\n' > "$RUNNER_TEMP/clean/app.py"
+      - name: The scan step must always exit 0, or the SARIF upload after it is skipped when there are findings
+        run: |
+          python3 - <<'PY'
+          lines = [l.strip() for l in open("action.yml").read().splitlines() if l.strip()]
+          i = next(n for n, l in enumerate(lines) if l == "- name: Upload SARIF")
+          assert lines[i - 1] == "exit 0", f"the scan step ends with {lines[i - 1]!r}"
+          print("scan step ends with exit 0")
+          PY
       - name: A directory with secrets must be reported
         id: dirty
         uses: ./
